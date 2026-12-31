@@ -1021,15 +1021,44 @@ class Gateway:
         )
 
     async def teaming_configurations(
-        self, robot: AccountRobot
+        self,
+        robot: AccountRobot,
+        *,
+        resolve_names: bool = False,
+        smart_maps: Iterable[SmartMap] | None = None,
     ) -> list[TeamingConfiguration]:
-        """Read secondary actions for teams in which this robot has either role."""
+        """Read actions in either role, optionally naming both robots' areas.
+
+        Supply maps to skip map requests. Otherwise resolve_names fetches
+        maps once per participating robot with mapped areas.
+        """
         path = f"v1/{robot_path_segment(robot.robot_id)}/team"
         response = await self._request("GET", robot, path)
-        return parse_teaming_configurations(
+        actions = parse_teaming_configurations(
             cast("TeamConfigurationResponse", response.json()),
             robot_id=robot.robot_id,
         )
+
+        if smart_maps is None:
+            if not resolve_names:
+                return actions
+            owners = {a.primary_robot_id for a in actions if a.triggers}
+            owners.update(
+                a.secondary_robot_id
+                for a in actions
+                if a.secondary_command.needs_area_names(a.secondary_robot_id)
+            )
+            if not owners:
+                return actions
+            loaded: list[SmartMap] = []
+            for participant in await self.robots():
+                if participant.robot_id in owners:
+                    loaded.extend(
+                        await self._area_maps(participant, True, None)
+                    )
+            smart_maps = loaded
+        maps = tuple(smart_maps)
+        return [action.with_area_names(maps) for action in actions]
 
     async def start_teaming(
         self,

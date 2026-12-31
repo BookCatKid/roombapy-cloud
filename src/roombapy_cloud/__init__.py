@@ -141,7 +141,16 @@ from .shadows import (
     StateSource,
     match_mission_history,
 )
-from .teaming import TeamingConfiguration, TeamingType
+from .teaming import (
+    TeamingConfiguration,
+    TeamingDetail,
+    TeamingReport,
+    TeamingState,
+    TeamingStatus,
+    TeamingTime,
+    TeamingTrigger,
+    TeamingType,
+)
 from .voices import RobotVoice
 
 __all__ = [
@@ -259,6 +268,12 @@ __all__ = [
     "StateSource",
     "SuctionLevel",
     "TeamingConfiguration",
+    "TeamingDetail",
+    "TeamingReport",
+    "TeamingState",
+    "TeamingStatus",
+    "TeamingTime",
+    "TeamingTrigger",
     "TeamingType",
     "VacuumPower",
     "VisitStatus",

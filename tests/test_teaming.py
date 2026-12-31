@@ -7,7 +7,7 @@ from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, time, timedelta, timezone
 from typing import override
 
-from roombapy_cloud import TeamingType
+from roombapy_cloud import TeamingTime, TeamingType
 from roombapy_cloud.account import AccountRobot, parse_account_robots
 from roombapy_cloud.commands import AreaType
 from roombapy_cloud.missions import HistoryRecord, parse_mission_history
@@ -122,7 +122,30 @@ class Teaming(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_schedule(report, robot_id="mop").entries_for_team(morning)
 
-    def test_every_time_configuration_has_a_separate_enable_flag(self):
+    def test_recurring_timing_preserves_explicit_and_omitted_codes(
+        self,
+    ) -> None:
+        # Classic parseEverytimeTeamingSpecificData supplies InMission.
+        for code in (None, "in_mission", "future"):
+            row: TeamConfigurationRecord = {
+                "secondary_robot_id": "mop",
+                "teaming_type": "everytime",
+                "everytime_data": {"cmd": {"command": "start"}},
+            }
+            if code is not None:
+                row["everytime_data"]["teaming_time"] = code
+            (action,) = parse_teaming_configurations(
+                {"teaming": {"primary": [row]}}, robot_id="vac"
+            )
+            self.assertEqual(action.raw_timing, code)
+            self.assertIs(
+                action.timing,
+                TeamingTime.UNKNOWN
+                if code == "future"
+                else TeamingTime.IN_MISSION,
+            )
+
+    def test_every_time_configuration_has_a_separate_enable_flag(self) -> None:
         (team,) = parse_teaming_configurations(
             {
                 "teaming": {
@@ -161,7 +184,7 @@ class Teaming(unittest.TestCase):
         self.assertIs(team.enabled, False)
         self.assertIsNone(team.cancelled)
         self.assertIsNone(team.team_id)
-        self.assertEqual(team.timing, "post_mission")
+        self.assertIs(team.timing, TeamingTime.POST_MISSION)
         self.assertEqual(
             [(t.kind, t.area_id, t.map_id) for t in present(team.triggers)],
             [
@@ -482,7 +505,7 @@ class TeamingReports(unittest.TestCase):
         self.assertNotIn("private-team", repr(report))
         self.assertNotIn("vacuum", repr(report))
 
-    def test_missing_secondary_and_unknown_status_are_preserved(self):
+    def test_missing_secondary_and_unknown_status_are_preserved(self) -> None:
         running, failed, unknown = parse_teaming_reports(
             {
                 "report": [
@@ -502,8 +525,9 @@ class TeamingReports(unittest.TestCase):
         self.assertIs(failed.status, TeamingStatus.FAILURE)
         self.assertEqual(failed.details, ("PrimaryFailed", "SecondaryNoComms"))
         self.assertIsNone(failed.secondary)
-        self.assertEqual(unknown.status, "NewState")
-        self.assertEqual(unknown.details, ("NewDetail",))
+        self.assertIs(unknown.status, TeamingStatus.UNKNOWN)
+        self.assertEqual(unknown.details, (TeamingDetail.UNKNOWN,))
+        self.assertEqual(unknown.raw_state, "NewState:NewDetail")
 
     def test_invalid_primary_cannot_be_joined(self):
         self.assertEqual(parse_teaming_reports({"report": []}), [])

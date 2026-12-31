@@ -20,6 +20,7 @@ from roombapy_cloud import (
     RoombaCloudConnectionError,
     RoombaCloudError,
     RoombaCloudServiceError,
+    TeamingTime,
     Zone,
 )
 from roombapy_cloud.docks import DockState
@@ -296,6 +297,81 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(room, Room(main, "3"))
             self.assertEqual(zone, Zone(main, "3"))
             self.assertEqual(self.paths, ["/v1/downstairs/missionhistory"])
+
+    async def test_teaming_names_are_scoped_to_the_two_robots(self) -> None:
+        # Constructed recurring actions with overlapping map, room and zone IDs.
+        self.responses["/v1/upstairs/team"] = {
+            "teaming": {
+                "secondary": [
+                    {
+                        "primary_robot_id": "downstairs",
+                        "teaming_type": "everytime",
+                        "teaming_enable": "true",
+                        "everytime_data": {
+                            "teaming_time": "post_mission",
+                            "triggers": [
+                                {
+                                    "pmap_id": "floor",
+                                    "type": "rid",
+                                    "rid": "3",
+                                },
+                                {
+                                    "pmap_id": "floor",
+                                    "type": "zid",
+                                    "zid": "3",
+                                },
+                            ],
+                            "cmd": {
+                                "command": "start",
+                                "pmap_id": "floor",
+                                "regions": [{"type": "rid", "region_id": "3"}],
+                            },
+                        },
+                    }
+                ]
+            },
+        }
+        self.responses["/v1/upstairs/pmaps"] = [
+            {
+                "pmap_id": "floor",
+                "active_pmapv_id": "upstairs-revision",
+                "active_pmapv_details": {
+                    "regions": [{"id": "3", "name": "Hall"}]
+                },
+            }
+        ]
+        async with (
+            httpx.AsyncClient(
+                transport=httpx.MockTransport(self.respond)
+            ) as http,
+            RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
+        ):
+            primary, secondary = await client.robots()
+            floors = await client.smart_maps(primary)
+            floors.extend(await client.smart_maps(secondary))
+            self.paths.clear()
+            (action,) = await client.teaming_configurations(
+                secondary, smart_maps=iter(floors)
+            )
+            self.assertEqual(self.paths, ["/v1/upstairs/team"])
+            self.assertIs(action.timing, TeamingTime.POST_MISSION)
+            room, zone = present(action.triggers)
+            self.assertEqual((room.name, zone.name), ("Kitchen", "Table"))
+            (target,) = present(action.secondary_command.targets)
+            self.assertEqual(target.name, "Hall")
+            self.paths.clear()
+            (resolved,) = await client.teaming_configurations(
+                secondary, resolve_names=True
+            )
+            self.assertEqual(
+                self.paths, ["/v1/upstairs/team", "/v1/downstairs/pmaps"]
+            )
+            self.assertEqual(
+                [t.name for t in present(resolved.triggers)],
+                ["Kitchen", "Table"],
+            )
+            (unmapped,) = present(resolved.secondary_command.targets)
+            self.assertIsNone(unmapped.name)
 
     async def test_team_favorite_resolves_a_map_reported_by_both_robots(
         self,

@@ -2,20 +2,35 @@
 
 from calendar import Day
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, time, timedelta
 from enum import StrEnum
 from secrets import choice
-from typing import NotRequired, Required, TypedDict
+from typing import Literal, NotRequired, Required, Self, TypedDict
 
 from ._mission import MissionReference
-from .commands import AreaType, CommandPayload, MissionCommand, read_command
+from .commands import (
+    AreaType,
+    CommandPayload,
+    MissionCommand,
+    area_details,
+    read_command,
+)
+from .maps import SmartMap, matching_map
 from .schedules import (
     ScheduledCleaning,
     ScheduleEntry,
     schedule_day_index,
     schedule_days,
 )
+
+
+class TeamingTime(StrEnum):
+    """When the secondary action runs relative to the primary mission."""
+
+    IN_MISSION = "in_mission"
+    POST_MISSION = "post_mission"
+    UNKNOWN = "unknown"
 
 
 class TeamingType(StrEnum):
@@ -31,11 +46,17 @@ class TeamingTrigger:
     kind: AreaType
     area_id: str = field(repr=False)
     map_id: str = field(repr=False)
+    name: str | None = field(default=None, compare=False, repr=False)
+    map_name: str | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TeamingConfiguration:
-    """One secondary action. A scheduled pair can have several separate actions."""
+    """One secondary action. A scheduled pair can have several actions.
+
+    Classic defaults recurring actions to IN_MISSION when timing is omitted.
+    raw_timing retains the reported value, including unknown spellings.
+    """
 
     primary_robot_id: str = field(repr=False)
     secondary_robot_id: str = field(repr=False)
@@ -44,11 +65,43 @@ class TeamingConfiguration:
     secondary_command: MissionCommand
     cancelled: bool | None
     enabled: bool | None
-    timing: str | None
+    timing: TeamingTime | None
+    raw_timing: str | None = field(repr=False)
     ignore_primary_failure: bool | None
     days: frozenset[Day] | None
     local_time: time | None
     triggers: tuple[TeamingTrigger, ...] | None = None
+
+    def with_area_names(self, smart_maps: Iterable[SmartMap]) -> Self:
+        """Resolve primary triggers and secondary targets on their own maps."""
+        maps = tuple(smart_maps)
+        command = self.secondary_command.with_area_names(
+            maps, robot_id=self.secondary_robot_id
+        )
+        if not self.triggers:
+            return (
+                self
+                if command is self.secondary_command
+                else replace(self, secondary_command=command)
+            )
+        floors = {
+            key: matching_map(maps, robot_id=self.primary_robot_id, map_id=key)
+            for key in {t.map_id for t in self.triggers}
+        }
+        triggers: list[TeamingTrigger] = []
+        for trigger in self.triggers:
+            floor = floors[trigger.map_id]
+            details = area_details(floor, trigger.kind, trigger.area_id)
+            triggers.append(
+                replace(
+                    trigger,
+                    name=details["name"],
+                    map_name=None if floor is None else floor.name,
+                )
+            )
+        return replace(
+            self, triggers=tuple(triggers), secondary_command=command
+        )
 
     def linked_from(self, entry: ScheduleEntry) -> bool:
         """Whether the primary robot's start requests this scheduled action."""
@@ -60,18 +113,26 @@ class TeamingConfiguration:
         )
 
 
-class _Trigger(TypedDict):
-    type: str
+class _RoomTrigger(TypedDict):
+    type: Literal["rid"]
     pmap_id: str
-    rid: NotRequired[str]
-    zid: NotRequired[str]
+    rid: str
+
+
+class _ZoneTrigger(TypedDict):
+    type: Literal["zid"]
+    pmap_id: str
+    zid: str
+
+
+type _Trigger = _RoomTrigger | _ZoneTrigger
 
 
 def _triggers(records: list[_Trigger]) -> tuple[TeamingTrigger, ...]:
     triggers: list[TeamingTrigger] = []
     for row in records:
         kind = AreaType(row["type"])
-        area = row.get("rid") if kind is AreaType.ROOM else row.get("zid")
+        area = row["rid"] if row["type"] == "rid" else row["zid"]
         map_id = row["pmap_id"]
         if not area or not map_id:
             raise ValueError(
@@ -191,6 +252,19 @@ def _pair_actions(
             ):
                 raise TypeError("Expected a boolean teaming flag")
         start = action.get("start")
+        raw_timing = action.get("teaming_time")
+        if raw_timing is None:
+            timing = (
+                TeamingTime.IN_MISSION
+                if kind is TeamingType.EVERY_TIME
+                else None
+            )
+        else:
+            timing = (
+                TeamingTime(raw_timing)
+                if raw_timing in TeamingTime
+                else TeamingTime.UNKNOWN
+            )
         yield (
             TeamingConfiguration(
                 primary_robot_id=primary,
@@ -200,7 +274,8 @@ def _pair_actions(
                 secondary_command=read_command(action["cmd"]),
                 cancelled=action.get("cancelled"),
                 enabled=enabled,
-                timing=action.get("teaming_time"),
+                timing=timing,
+                raw_timing=raw_timing,
                 triggers=_triggers(action["triggers"])
                 if "triggers" in action
                 else None,
@@ -340,6 +415,7 @@ def add_team_actions(
 
 
 class TeamingStatus(StrEnum):
+    UNKNOWN = "unknown"
     SUCCESS = "Success"
     IN_PROGRESS = "InProgress"
     CANCELLED = "Cancelled"
@@ -347,6 +423,7 @@ class TeamingStatus(StrEnum):
 
 
 class TeamingDetail(StrEnum):
+    UNKNOWN = "unknown"
     PRIMARY_FAILED = "PrimaryFailed"
     PRIMARY_STARTING = "PrimaryStarting"
     PRIMARY_RUNNING = "PrimaryRunning"
@@ -366,16 +443,20 @@ class TeamingDetail(StrEnum):
 
 def _teaming_status(
     state: str,
-) -> tuple[TeamingStatus | str, tuple[TeamingDetail | str, ...]]:
+) -> tuple[TeamingStatus, tuple[TeamingDetail, ...]]:
     if not state:
         raise ValueError("Missing teaming state")
     status, *details = state.split(":")
     if not status or len(details) > 2 or not all(details):
         raise ValueError("Invalid teaming state")
     return (
-        TeamingStatus(status) if status in TeamingStatus else status,
+        TeamingStatus(status)
+        if status in TeamingStatus
+        else TeamingStatus.UNKNOWN,
         tuple(
-            TeamingDetail(detail) if detail in TeamingDetail else detail
+            TeamingDetail(detail)
+            if detail in TeamingDetail
+            else TeamingDetail.UNKNOWN
             for detail in details
         ),
     )
@@ -387,14 +468,15 @@ class TeamingState:
 
     team_id: str | None = field(repr=False)
     reported_at: datetime | None
-    status: TeamingStatus | str | None
-    details: tuple[TeamingDetail | str, ...]
+    status: TeamingStatus | None
+    raw_state: str | None = field(repr=False)
+    details: tuple[TeamingDetail, ...]
 
     def in_progress_at(self, instant: datetime) -> bool | None:
         """Apply Classic's five-hour freshness check at whole-second precision."""
         if instant.utcoffset() is None:
             raise ValueError("Expected a timezone-aware instant")
-        if not isinstance(self.status, TeamingStatus):
+        if self.status is None or self.status is TeamingStatus.UNKNOWN:
             return None
         if self.status is not TeamingStatus.IN_PROGRESS:
             return False
@@ -425,6 +507,7 @@ def read_teaming_state(raw: TeamingFields | None) -> TeamingState | None:
         if timestamp is None
         else datetime.fromtimestamp(timestamp, UTC),
         status=status,
+        raw_state=state,
         details=details,
     )
 
@@ -456,8 +539,9 @@ class TeamingReport:
     primary: TeamingMission
     secondary_robot_id: str | None = field(repr=False)
     secondary_number: int | None
-    status: TeamingStatus | str
-    details: tuple[TeamingDetail | str, ...]
+    status: TeamingStatus
+    raw_state: str = field(repr=False)
+    details: tuple[TeamingDetail, ...]
 
     @property
     def secondary(self) -> TeamingMission | None:
@@ -522,7 +606,8 @@ def parse_teaming_reports(
         secondary_id, secondary_number = _mission_fields(
             row.get("secondary_robot_id"), row.get("secondary_nMssn")
         )
-        status, details = _teaming_status(row["teaming_state"])
+        state = row["teaming_state"]
+        status, details = _teaming_status(state)
         reports.append(
             TeamingReport(
                 team_id=team_id,
@@ -530,6 +615,7 @@ def parse_teaming_reports(
                 secondary_robot_id=secondary_id,
                 secondary_number=secondary_number,
                 status=status,
+                raw_state=state,
                 details=details,
             )
         )

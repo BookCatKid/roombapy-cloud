@@ -9,6 +9,7 @@ from roombapy_cloud import (
     MissionInitiator,
     MissionMatch,
     MissionOutcome,
+    MissionStatus,
     ObstacleSensitivity,
     PassOverlap,
     VisitStatus,
@@ -50,9 +51,9 @@ from roombapy_cloud.missions import (
 )
 from roombapy_cloud.pads import PadCategory
 from roombapy_cloud.readiness import ReadinessReason
-from roombapy_cloud.shadows import MissionStatus
+from roombapy_cloud.shadows import MissionStatusFields, parse_current_state
 from tests.assertions import present
-from tests.fixtures import MISSION, MISSION_108
+from tests.fixtures import MISSION, MISSION_108, MISSION_STATUS
 
 TIMELINE: TimelineReport = {"ver": "2.12.3", "nMssn": 1}
 
@@ -352,16 +353,23 @@ class MissionHistory(unittest.TestCase):
         ]
         history = parse_mission_history(records, robot_id="vacuum")
         other = parse_mission_history(records[:1], robot_id="mop")
-        status = MissionStatus(
-            cycle="none",
-            phase="charge",
-            error_code=0,
-            not_ready_code=0,
-            number=7,
-            mission_id="current",
-            mission_minutes=0,
-            initiator=MissionInitiator.SCHEDULE,
-            started_at=datetime.fromtimestamp(100, UTC),
+
+        def read(fields: MissionStatusFields) -> MissionStatus:
+            state = parse_current_state(
+                {
+                    "timestamp": 160,
+                    "state": {"reported": {"cleanMissionStatus": fields}},
+                }
+            )
+            return present(state.mission)
+
+        status = read(
+            {
+                **MISSION_STATUS,
+                "nMssn": 7,
+                "missionId": "current",
+                "mssnStrtTm": 100,
+            }
         )
         match = match_mission_history(
             status, (*history, *other), robot_id="vacuum"
@@ -370,45 +378,26 @@ class MissionHistory(unittest.TestCase):
         self.assertTrue(match.ambiguous)
         self.assertIsNone(match.mission)
         self.assertEqual(match.matches, (history[0], history[2]))
-        pending = MissionStatus(
-            cycle="none",
-            phase="charge",
-            error_code=0,
-            not_ready_code=0,
-            number=8,
-            mission_id="unpublished",
-            mission_minutes=0,
-            initiator=MissionInitiator.SCHEDULE,
+        pending = read(
+            {**MISSION_STATUS, "nMssn": 8, "missionId": "unpublished"}
         )
         self.assertEqual(
             match_mission_history(pending, history, robot_id="vacuum"),
             MissionMatch(()),
         )
-        without_uid = MissionStatus(
-            cycle="clean",
-            phase="run",
-            error_code=0,
-            not_ready_code=0,
-            number=7,
-            mission_id=None,
-            mission_minutes=1,
-            initiator=MissionInitiator.SCHEDULE,
-            started_at=datetime.fromtimestamp(100, UTC),
-        )
+        running: MissionStatusFields = {
+            **MISSION_STATUS,
+            "cycle": "clean",
+            "phase": "run",
+            "nMssn": 7,
+            "mssnM": 1,
+        }
+        without_uid = read({**running, "mssnStrtTm": 100})
         self.assertEqual(
             match_mission_history(without_uid, history, robot_id="vacuum"),
             MissionMatch((history[0], history[2])),
         )
-        number_only = MissionStatus(
-            cycle="clean",
-            phase="run",
-            error_code=0,
-            not_ready_code=0,
-            number=7,
-            mission_id=None,
-            mission_minutes=1,
-            initiator=MissionInitiator.SCHEDULE,
-        )
+        number_only = read(running)
         matched = match_mission_history(
             number_only, history, robot_id="vacuum"
         )

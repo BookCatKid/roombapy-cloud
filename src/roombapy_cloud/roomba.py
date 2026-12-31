@@ -13,7 +13,7 @@ from contextlib import AsyncExitStack, aclosing
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, time, timedelta
 from functools import partial
-from typing import Self, Unpack, overload
+from typing import Literal, Self, Unpack, overload
 from uuid import uuid4
 
 import httpx
@@ -67,6 +67,7 @@ from .login import AppInfo, ClassicLogin, GigyaIdentity, password_identity
 from .maintenance import PartLife
 from .maps import Room, SmartMap, Zone
 from .missions import MissionTimeline, prepare_area_estimate
+from .modes import MissionPhase
 from .pads import PadWetness, PassOverlap
 from .planning import HouseholdPlan, HouseholdStart, robot_starts
 from .preferences import CleaningPreferences
@@ -133,7 +134,7 @@ _RUNNING_CHANGE = _mission_change(
 )
 _PAUSED_CHANGE = _mission_change(lambda mission: mission.paused)
 _RETURN_CHANGE = _mission_change(
-    lambda mission: mission.returning or mission.phase == "charge"
+    lambda mission: mission.returning or mission.phase is MissionPhase.CHARGING
 )
 _CONTROL_CHANGES: dict[
     Control, Callable[[CurrentState, CurrentState], bool]
@@ -166,6 +167,12 @@ class RoombaCloudClient(Gateway):
     Set country_code to override the system locale (US if unavailable).
     An injected HTTP client stays open. An identity callback replaces
     email and password.
+
+    Commands and settings return None by default after broker receipt.
+    Pass wait in seconds to request a fresh matching CurrentState or
+    RobotSettings. None means no confirmation before timeout or shutdown,
+    or that the settings already matched. A timeout can occur before
+    sending or after delivery. Check the robot before retrying.
     """
 
     _app_private_key: rsa.RSAPrivateKey | None
@@ -1136,9 +1143,15 @@ class RoombaCloudClient(Gateway):
     async def send_command(
         self,
         robot: AccountRobot,
-        command: Control,
+        command: Literal[
+            Control.START,
+            Control.SPOT,
+            Control.PAUSE,
+            Control.RESUME,
+            Control.DOCK,
+        ],
         *,
-        wait: float,
+        wait: float | None,
     ) -> CurrentState | None: ...
 
     async def send_command(
@@ -1150,9 +1163,9 @@ class RoombaCloudClient(Gateway):
     ) -> CurrentState | None:
         """Send once and await broker receipt.
 
-        Check watch() for mission changes. Acknowledgment alone cannot
-        confirm that the robot moved or played a locating sound. With wait,
-        return the first fresh matching reported state or None at timeout.
+        Return None by default. With wait in seconds, return a fresh
+        matching state or None if unconfirmed. FIND and STOP have no
+        observable confirmation and must be sent without wait.
         """
         if wait is None:
             controls, robot = await self._controls(robot)
@@ -1171,11 +1184,31 @@ class RoombaCloudClient(Gateway):
             _CONTROL_CHANGES[command],
         )
 
+    @overload
+    async def pause(
+        self, robot: AccountRobot, *, wait: None = None
+    ) -> None: ...
+
+    @overload
+    async def pause(
+        self, robot: AccountRobot, *, wait: float
+    ) -> CurrentState | None: ...
+
     async def pause(
         self, robot: AccountRobot, *, wait: float | None = None
     ) -> CurrentState | None:
         """Pause the current mission."""
         return await self.send_command(robot, Control.PAUSE, wait=wait)
+
+    @overload
+    async def resume(
+        self, robot: AccountRobot, *, wait: None = None
+    ) -> None: ...
+
+    @overload
+    async def resume(
+        self, robot: AccountRobot, *, wait: float
+    ) -> CurrentState | None: ...
 
     async def resume(
         self, robot: AccountRobot, *, wait: float | None = None
@@ -1187,6 +1220,16 @@ class RoombaCloudClient(Gateway):
         """Stop the current mission."""
         await self.send_command(robot, Control.STOP)
 
+    @overload
+    async def dock(
+        self, robot: AccountRobot, *, wait: None = None
+    ) -> None: ...
+
+    @overload
+    async def dock(
+        self, robot: AccountRobot, *, wait: float
+    ) -> CurrentState | None: ...
+
     async def dock(
         self, robot: AccountRobot, *, wait: float | None = None
     ) -> CurrentState | None:
@@ -1197,11 +1240,39 @@ class RoombaCloudClient(Gateway):
         """Request a locating sound."""
         await self.send_command(robot, Control.FIND)
 
+    @overload
+    async def spot(
+        self, robot: AccountRobot, *, wait: None = None
+    ) -> None: ...
+
+    @overload
+    async def spot(
+        self, robot: AccountRobot, *, wait: float
+    ) -> CurrentState | None: ...
+
     async def spot(
         self, robot: AccountRobot, *, wait: float | None = None
     ) -> CurrentState | None:
         """Request spot cleaning at the current position."""
         return await self.send_command(robot, Control.SPOT, wait=wait)
+
+    @overload
+    async def send_dock_command(
+        self,
+        robot: AccountRobot,
+        command: DockControl,
+        *,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def send_dock_command(
+        self,
+        robot: AccountRobot,
+        command: DockControl,
+        *,
+        wait: float,
+    ) -> CurrentState | None: ...
 
     async def send_dock_command(
         self,
@@ -1210,6 +1281,7 @@ class RoombaCloudClient(Gateway):
         *,
         wait: float | None = None,
     ) -> CurrentState | None:
+        """Request a dock action. With wait, look for a change in its function state."""
         if wait is None:
             broker, route, robot = await self._broker(robot)
             state = await broker.shadows(route).current_state(robot)
@@ -1221,6 +1293,24 @@ class RoombaCloudClient(Gateway):
             lambda controls, _, state: controls.send_dock(state, command),
             _dock_change(command),
         )
+
+    @overload
+    async def start(
+        self,
+        robot: AccountRobot,
+        *,
+        preferences: CleaningPreferences | None = None,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def start(
+        self,
+        robot: AccountRobot,
+        *,
+        preferences: CleaningPreferences | None = None,
+        wait: float,
+    ) -> CurrentState | None: ...
 
     async def start(
         self,
@@ -1390,7 +1480,9 @@ class RoombaCloudClient(Gateway):
         command. ScheduledCleaning adds one scheduled start, preserving the
         rest of the schedule. Pass the prepared selection to reuse the
         previewed command. Stale map revisions, missing areas and changed
-        policies are rejected before publication.
+        policies are rejected before publication. Scheduled selections
+        return None and do not accept wait. For immediate starts, wait
+        is the confirmation timeout in seconds.
         """
         prepared = await self.prepare_selection(
             robot, selection, smart_maps=smart_maps
@@ -1646,6 +1738,24 @@ class RoombaCloudClient(Gateway):
             robot, change, based_on.version_for_update(robot)
         )
 
+    @overload
+    async def set_preferences(
+        self,
+        robot: AccountRobot,
+        *,
+        wait: None = None,
+        **preferences: Unpack[RobotPreferences],
+    ) -> None: ...
+
+    @overload
+    async def set_preferences(
+        self,
+        robot: AccountRobot,
+        *,
+        wait: float,
+        **preferences: Unpack[RobotPreferences],
+    ) -> RobotSettings | None: ...
+
     async def set_preferences(
         self,
         robot: AccountRobot,
@@ -1653,7 +1763,11 @@ class RoombaCloudClient(Gateway):
         wait: float | None = None,
         **preferences: Unpack[RobotPreferences],
     ) -> RobotSettings | None:
-        """Send persistent settings together. Read settings() to verify application."""
+        """Send persistent settings together. Return None by default.
+
+        With wait in seconds, return fresh settings matching the request.
+        Return None if already matched, timed out or disconnected at shutdown.
+        """
         return await self._write_settings(
             robot, wait, partial(ControlClient.update_settings, **preferences)
         )

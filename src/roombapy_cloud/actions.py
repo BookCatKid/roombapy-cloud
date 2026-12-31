@@ -11,7 +11,7 @@ from .commands import PreparedCleaning
 from .docks import DockControl, DockMode, DockState, DockStatus
 from .maintenance import PartHealth, PartLife
 from .maps import Room
-from .modes import OperatingMode
+from .modes import MissionCycle, MissionPhase, OperatingMode
 from .readiness import ReadinessReason
 from .shadows import CurrentState, MissionStatus, RobotSettings
 from .sku import SkuType
@@ -405,7 +405,7 @@ def _start_issues(
     mission = _mission(state, issues)
     if mission is None:
         return
-    if mission.cycle != "none":
+    if mission.cycle is not MissionCycle.NONE:
         issues.append(ActionReason(ReasonCode.MISSION_ACTIVE))
     reason = mission.readiness
     if reason is not ReadinessReason.NONE:
@@ -437,7 +437,7 @@ def _spot_dock_issues(
     if mission is None:
         return
     # Both SPOT and DOCK are refused as RobotOnDock when isCharging is true.
-    if mission.phase == "charge":
+    if mission.phase is MissionPhase.CHARGING:
         issues.append(ActionReason(ReasonCode.ROBOT_ON_DOCK))
 
 
@@ -452,9 +452,9 @@ def _resume_issues(
         return
     if mission.paused or mission.charging:
         return
-    if mission.phase == "stuck":
+    if mission.phase is MissionPhase.STUCK:
         code = ReasonCode.MISSION_FAULT
-    elif mission.phase == "run":
+    elif mission.running:
         code = ReasonCode.MISSION_RUNNING
     else:
         code = ReasonCode.MISSION_RETURNING
@@ -491,7 +491,7 @@ def _cleaning_phase_issues(
         code = ReasonCode.MISSION_PAUSED
     elif mission.charging:
         code = ReasonCode.MISSION_CHARGING
-    elif mission.phase == "stuck":
+    elif mission.phase is MissionPhase.STUCK:
         code = ReasonCode.MISSION_FAULT
     elif mission.returning:
         code = ReasonCode.MISSION_RETURNING

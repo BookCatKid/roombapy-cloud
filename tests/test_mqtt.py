@@ -30,7 +30,9 @@ from roombapy_cloud import (
     DockControl,
     IntervalKind,
     MapVersion,
+    MissionCycle,
     MissionOutcome,
+    MissionPhase,
     ObstacleAvoidance,
     PadWetness,
     PassOverlap,
@@ -3831,6 +3833,67 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             self.shadow_reads, ["test/iot/things/downstairs/shadow/get"]
         )
         self.assertTrue(self.messages.empty())
+
+    async def test_live_mission_activity_and_raw_codes(self) -> None:
+        # Android simulator startSpotCleaning and endJobWithDock reports.
+        self.reported = {
+            "cleanMissionStatus": {
+                **MISSION_STATUS,
+                "cycle": "spot",
+                "phase": "run",
+            }
+        }
+        async with (
+            asyncio.timeout(8),
+            aclosing(self.client.watch(self.first)) as updates,
+        ):
+            starting = present((await anext(updates)).mission)
+            self.assertIs(starting.cycle, MissionCycle.SPOT)
+            self.assertIs(starting.phase, MissionPhase.RUNNING)
+            await self.publish_shadow_update(
+                {
+                    "reported": {
+                        "cleanMissionStatus": {
+                            "cycle": "clean",
+                            "phase": "hmUsrDock",
+                        }
+                    }
+                },
+                2,
+            )
+            returning = present((await anext(updates)).mission)
+            self.assertIs(returning.cycle, MissionCycle.CLEAN)
+            self.assertIs(returning.phase, MissionPhase.USER_DOCK_COMMAND)
+            self.assertEqual(returning.raw_phase, "hmUsrDock")
+            self.assertTrue(returning.returning)
+            # An unfamiliar cycle retains its spelling across a partial update.
+            await self.publish_shadow_update(
+                {"reported": {"cleanMissionStatus": {"cycle": "future"}}}, 3
+            )
+            changed = present((await anext(updates)).mission)
+            self.assertIs(changed.cycle, MissionCycle.UNKNOWN)
+            self.assertEqual(changed.raw_cycle, "future")
+            self.assertIs(changed.phase, MissionPhase.USER_DOCK_COMMAND)
+            self.assertFalse(changed.known)
+
+    async def test_cli_phase_label_and_original_json_code(self) -> None:
+        # Android chargingError uses the long spelling.
+        self.reported = {
+            "cleanMissionStatus": {
+                **MISSION_STATUS,
+                "phase": "chargingerror",
+            }
+        }
+        display = io.StringIO()
+        machine = io.StringIO()
+        with redirect_stdout(display):
+            await _show(self.client, "state", robot_name="Downstairs")
+        with redirect_stdout(machine):
+            await _show(
+                self.client, "state", robot_name="Downstairs", json_output=True
+            )
+        self.assertIn("Phase Charging error", display.getvalue())
+        self.assertIn('"phase": "chargingerror"', machine.getvalue())
 
     async def test_cli_state_and_lifetime_preserve_zero_values(self):
         self.reported = {

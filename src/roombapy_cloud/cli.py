@@ -21,6 +21,7 @@ from .estimates import TimeEstimate, estimates_by_area
 from .exceptions import AmbiguousTargetError, RoombaCloudError
 from .households import DoNotDisturbSchedule
 from .missions import IntervalKind, RoomVisit
+from .modes import MissionPhase
 from .roomba import RobotUpdate, RoombaCloudClient
 from .schedules import ScheduleEntry
 from .scores import CleanScoreError
@@ -630,8 +631,8 @@ def _print_state(update: RobotUpdate, *, json_output: bool) -> None:
                         if mission is None
                         else {
                             "number": mission.number,
-                            "cycle": mission.cycle,
-                            "phase": mission.phase,
+                            "cycle": mission.raw_cycle,
+                            "phase": mission.raw_phase,
                             "error_code": mission.error_code,
                         },
                         "dock": None
@@ -658,8 +659,12 @@ def _print_state(update: RobotUpdate, *, json_output: bool) -> None:
         return
     assert state is not None
     print("  Battery", _measurement(state.battery_percent, "%"))
-    if state.mission and state.mission.phase:
-        print("  Phase", state.mission.phase)
+    if state.mission:
+        phase = state.mission.phase
+        label = phase.name.replace("_", " ").capitalize()
+        if phase is MissionPhase.UNKNOWN:
+            label = f"Unknown ({state.mission.raw_phase})"
+        print("  Phase", label)
     if state.dock is not None:
         commands = state.dock.supported_commands
         print(

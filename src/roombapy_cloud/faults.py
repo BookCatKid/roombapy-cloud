@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 
 from .docks import DockState, EvacuationReport
+from .modes import MissionPhase
 from .readiness import ReadinessReason
 from .sku import SkuType
 
@@ -257,15 +258,16 @@ def _robot_fault(code: int) -> MissionFault | None:
     return None
 
 
-def mission_fault(phase: str | None, code: int | None) -> MissionFault | None:
+def mission_fault(phase: MissionPhase, code: int) -> MissionFault | None:
     """Interpret reported errors only in a fault phase."""
-    if phase not in ("stuck", "chgerr", "chargingerror"):
+    if phase not in (MissionPhase.STUCK, MissionPhase.CHARGING_ERROR):
         return None
-    if code is not None:
-        fault = _robot_fault(code)
-        if fault is not None:
-            return fault
-    kind = FaultKind.STUCK if phase == "stuck" else FaultKind.CHARGING
+    fault = _robot_fault(code)
+    if fault is not None:
+        return fault
+    kind = (
+        FaultKind.STUCK if phase is MissionPhase.STUCK else FaultKind.CHARGING
+    )
     return MissionFault(kind, None, FaultReason.UNKNOWN)
 
 

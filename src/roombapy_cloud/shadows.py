@@ -38,7 +38,13 @@ from .maintenance import (
 )
 from .maps import MapVersion, SmartMap
 from .missions import Mission, MissionMatch
-from .modes import ObstacleAvoidance, OperatingMode, read_operating_mode
+from .modes import (
+    MissionCycle,
+    MissionPhase,
+    ObstacleAvoidance,
+    OperatingMode,
+    read_operating_mode,
+)
 from .pads import (
     PadCategory,
     PadWetness,
@@ -416,70 +422,21 @@ def apply_shadow_update(
     return result
 
 
-# Android 7.18 RobotMissionType and RobotMissionPhase raw string tables.
-_MISSION_TYPES = frozenset(
-    {
-        "none",
-        "clean",
-        "spot",
-        "quick",
-        "dock",
-        "manual",
-        "evac",
-        "dockupg",
-        "train",
-        "tidy",
-        "monitor",
-    }
-)
-_MISSION_PHASES = frozenset(
-    {
-        "stop",
-        "charge",
-        "run",
-        "stuck",
-        "hmPostMsn",
-        "hmMidMsn",
-        "hmUsrDock",
-        "hmUsrChrg",
-        "chgerr",
-        "chargingerror",
-        "evac",
-        "refill",
-        "padWash",
-    }
-)
-_CLEANING_TYPES = frozenset({"clean", "spot", "quick", "train", "tidy"})
-_CHARGING_PHASES = frozenset({"charge", "hmMidMsn", "hmUsrChrg"})
-_RETURNING_PHASES = frozenset({"hmPostMsn", "hmUsrDock"})
-_NON_IDLE_PHASES = frozenset(
-    {
-        "run",
-        "stuck",
-        "hmPostMsn",
-        "hmUsrDock",
-        "hmMidMsn",
-        "hmUsrChrg",
-        "chgerr",
-        "chargingerror",
-        "evac",
-        "refill",
-        "padWash",
-    }
-)
-
-
 @dataclass(frozen=True, slots=True)
 class MissionStatus:
     """Mission readings at the shadow timestamp.
 
+    cycle names the job and phase names its current activity. raw_cycle and
+    raw_phase preserve exact spellings, including unrecognized values.
     mission_minutes is the robot's minute counter. elapsed_minutes uses
     the start clock when available. Identifiers and counters can persist
     after a run ends. Countdown values are rounded up to whole minutes.
     """
 
-    cycle: str
-    phase: str
+    cycle: MissionCycle
+    phase: MissionPhase
+    raw_cycle: str
+    raw_phase: str
     error_code: int
     not_ready_code: int
     number: int
@@ -506,7 +463,10 @@ class MissionStatus:
             raise ValueError("Expected a timezone-aware instant")
         now = instant.astimezone(UTC).replace(microsecond=0)
         elapsed = self.elapsed_minutes
-        if self.started_at is not None and self.cycle not in ("none", "dock"):
+        if self.started_at is not None and self.cycle not in (
+            MissionCycle.NONE,
+            MissionCycle.DOCK,
+        ):
             elapsed = max(0, (now - self.started_at) // timedelta(minutes=1))
 
         def remaining(
@@ -536,37 +496,51 @@ class MissionStatus:
     @property
     def known(self) -> bool:
         """Whether the reported cycle and phase are Classic mission values."""
-        return self.cycle in _MISSION_TYPES and self.phase in _MISSION_PHASES
+        return (
+            self.cycle is not MissionCycle.UNKNOWN
+            and self.phase is not MissionPhase.UNKNOWN
+        )
 
     @property
     def active(self) -> bool:
-        """Whether a cleaning cycle or non-idle phase is reported."""
-        return self.cycle != "none" or self.phase in _NON_IDLE_PHASES
+        """Whether a cycle other than NONE or a known busy phase is reported."""
+        return self.cycle is not MissionCycle.NONE or self.phase not in (
+            MissionPhase.STOPPED,
+            MissionPhase.CHARGING,
+            MissionPhase.UNKNOWN,
+        )
 
     @property
     def cleaning(self) -> bool:
         """Whether the cycle is a cleaning mission type."""
-        return self.cycle in _CLEANING_TYPES
+        return self.cycle.cleaning
 
     @property
     def running(self) -> bool:
         """Whether the reported phase is run."""
-        return self.phase == "run"
+        return self.phase is MissionPhase.RUNNING
 
     @property
     def paused(self) -> bool:
         """Whether a cleaning mission reported the stopped phase."""
-        return self.cleaning and self.phase == "stop"
+        return self.cleaning and self.phase is MissionPhase.STOPPED
 
     @property
     def charging(self) -> bool:
         """Whether the reported phase is charging or recharging."""
-        return self.phase in _CHARGING_PHASES
+        return self.phase in (
+            MissionPhase.CHARGING,
+            MissionPhase.MID_MISSION_CHARGING,
+            MissionPhase.USER_CHARGE_COMMAND,
+        )
 
     @property
     def returning(self) -> bool:
         """Whether the reported phase is returning to the dock."""
-        return self.phase in _RETURNING_PHASES
+        return self.phase in (
+            MissionPhase.POST_MISSION_DOCK_RETURN,
+            MissionPhase.USER_DOCK_COMMAND,
+        )
 
     @property
     def fault(self) -> MissionFault | None:
@@ -591,7 +565,10 @@ class MissionStatus:
     @property
     def ready_as_team_primary(self) -> bool:
         """Classic's primary mission check, independent of connectivity and pairing."""
-        return self.readiness is ReadinessReason.NONE and self.cycle == "none"
+        return (
+            self.readiness is ReadinessReason.NONE
+            and self.cycle is MissionCycle.NONE
+        )
 
     @property
     def conditional_readiness(self) -> tuple[ReadinessReason, ...] | None:
@@ -780,8 +757,10 @@ def _mission_timer(value: int | None) -> int | None:
 def _read_mission_status(
     status: MissionStatusFields, timestamp: datetime, sku: str | None
 ) -> MissionStatus:
-    cycle = status["cycle"]
-    phase = status["phase"]
+    raw_cycle = status["cycle"]
+    raw_phase = status["phase"]
+    cycle = MissionCycle.from_report(raw_cycle)
+    phase = MissionPhase.from_report(raw_phase)
     conditions = _codes(status.get("condNotReady"))
     minutes = _mission_timer(status.get("mssnM"))
     start = _mission_timer(status.get("mssnStrtTm"))
@@ -795,18 +774,21 @@ def _read_mission_status(
         if (
             m6
             and until_expiry is not None
-            and cycle != "clean"
-            and phase not in ("stuck", "stop")
+            and cycle is not MissionCycle.CLEAN
+            and phase not in (MissionPhase.STUCK, MissionPhase.STOPPED)
         ):
             until_expiry = 0
     elif (
         expiry <= 0
-        or cycle not in _CLEANING_TYPES
-        or phase not in ("stuck", "stop")
+        or not cycle.cleaning
+        or phase not in (MissionPhase.STUCK, MissionPhase.STOPPED)
     ):
         expiry = None
 
-    charging = phase in ("charge", "hmMidMsn")
+    charging = phase in (
+        MissionPhase.CHARGING,
+        MissionPhase.MID_MISSION_CHARGING,
+    )
     if recharge is None:
         until_recharged = _mission_timer(status.get("rechrgM"))
         if m6 and until_recharged is not None and not charging:
@@ -817,6 +799,8 @@ def _read_mission_status(
     return MissionStatus(
         cycle=cycle,
         phase=phase,
+        raw_cycle=raw_cycle,
+        raw_phase=raw_phase,
         error_code=status["error"],
         not_ready_code=status["notReady"],
         conditional_not_ready_codes=conditions,

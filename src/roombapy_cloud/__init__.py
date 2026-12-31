@@ -91,7 +91,13 @@ from .missions import (
     ZoneVisit,
     join_mission_details,
 )
-from .modes import ObstacleAvoidance, ObstacleSensitivity, OperatingMode
+from .modes import (
+    MissionCycle,
+    MissionPhase,
+    ObstacleAvoidance,
+    ObstacleSensitivity,
+    OperatingMode,
+)
 from .notifications import Notification
 from .obstacles import (
     DecodedObstacleImage,
@@ -119,6 +125,7 @@ from .shadows import (
     BinDetection,
     BinType,
     CurrentState,
+    MissionStatus,
     RobotLifetime,
     RobotSchedule,
     RobotServices,
@@ -171,6 +178,7 @@ __all__ = [
     "MapVersion",
     "MissedArea",
     "Mission",
+    "MissionCycle",
     "MissionHistorySummary",
     "MissionInitiator",
     "MissionMap",
@@ -180,7 +188,9 @@ __all__ = [
     "MissionMapRoute",
     "MissionMatch",
     "MissionOutcome",
+    "MissionPhase",
     "MissionRunMap",
+    "MissionStatus",
     "MissionTimeline",
     "Notification",
     "ObstacleAvoidance",

@@ -6,7 +6,9 @@ from datetime import UTC, date, datetime, timedelta
 from roombapy_cloud import (
     DockControl,
     MapVersion,
+    MissionCycle,
     MissionInitiator,
+    MissionPhase,
     PadWetness,
 )
 from roombapy_cloud.docks import (
@@ -661,7 +663,7 @@ class ShadowSnapshots(unittest.TestCase):
             ),
         )
 
-    def test_partial_report_preserves_unknown_phase_and_zero(self):
+    def test_partial_report_preserves_unknown_phase_and_zero(self) -> None:
         state = parse_current_state(
             {
                 "timestamp": 1577836800,
@@ -681,7 +683,11 @@ class ShadowSnapshots(unittest.TestCase):
         self.assertEqual(state.timestamp, datetime(2020, 1, 1, tzinfo=UTC))
         self.assertEqual(state.battery_percent, 0)
         mission = present(state.mission)
-        self.assertEqual(mission.phase, "other")
+        self.assertIs(mission.phase, MissionPhase.UNKNOWN)
+        self.assertEqual(mission.raw_phase, "other")
+        self.assertIs(mission.cycle, MissionCycle.NONE)
+        self.assertFalse(mission.known)
+        self.assertFalse(mission.active)
         self.assertEqual(mission.not_ready_code, 0)
         self.assertIs(state.bin_present, False)
         self.assertIsNone(state.bin_full)
@@ -1091,6 +1097,26 @@ class MissionTimers(unittest.TestCase):
                 {"timestamp": 1000, "state": {"reported": reported}}
             ).mission
         )
+
+    def test_classic_mission_phases(self) -> None:
+        # Classic 7.18 phase table, including both charging error spellings.
+        for raw, expected in (
+            ("hmPostMsn", MissionPhase.POST_MISSION_DOCK_RETURN),
+            ("hmMidMsn", MissionPhase.MID_MISSION_CHARGING),
+            ("hmUsrDock", MissionPhase.USER_DOCK_COMMAND),
+            ("hmUsrChrg", MissionPhase.USER_CHARGE_COMMAND),
+            ("chgerr", MissionPhase.CHARGING_ERROR),
+            ("chargingerror", MissionPhase.CHARGING_ERROR),
+            ("padWash", MissionPhase.WASHING_PAD),
+            ("refill", MissionPhase.REFILLING),
+            ("evac", MissionPhase.EVACUATING),
+        ):
+            with self.subTest(raw=raw):
+                status = self.read({**MISSION_STATUS, "phase": raw})
+                self.assertIs(status.phase, expected)
+                self.assertEqual(status.raw_phase, raw)
+                self.assertTrue(status.known)
+                self.assertTrue(status.active)
 
     def test_elapsed_and_expiry_round_in_opposite_directions(self):
         for cycle in ("clean", "quick", "spot", "train", "tidy"):

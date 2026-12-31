@@ -5,6 +5,62 @@ from enum import IntEnum, IntFlag, StrEnum
 from types import MappingProxyType
 
 
+class MissionCycle(StrEnum):
+    """The job the robot is performing, independent of its current phase."""
+
+    NONE = "none"
+    CLEAN = "clean"
+    SPOT = "spot"
+    QUICK = "quick"
+    DOCK = "dock"
+    MANUAL = "manual"
+    EVACUATE = "evac"
+    DOCK_UPGRADE = "dockupg"
+    TRAIN = "train"
+    TIDY_UP = "tidy"
+    MONITOR = "monitor"
+    UNKNOWN = "unknown"
+
+    @classmethod
+    def from_report(cls, value: str) -> "MissionCycle":
+        return cls(value) if value in cls else cls.UNKNOWN
+
+    @property
+    def cleaning(self) -> bool:
+        """Whether Classic treats the job as a cleaning or mapping run."""
+        return self in (
+            self.CLEAN,
+            self.SPOT,
+            self.QUICK,
+            self.TRAIN,
+            self.TIDY_UP,
+        )
+
+
+class MissionPhase(StrEnum):
+    """Current activity. STOPPED can mean paused during a cleaning cycle."""
+
+    STOPPED = "stop"
+    CHARGING = "charge"
+    RUNNING = "run"
+    STUCK = "stuck"
+    POST_MISSION_DOCK_RETURN = "hmPostMsn"
+    MID_MISSION_CHARGING = "hmMidMsn"
+    USER_DOCK_COMMAND = "hmUsrDock"
+    USER_CHARGE_COMMAND = "hmUsrChrg"
+    CHARGING_ERROR = "chgerr"
+    EVACUATING = "evac"
+    REFILLING = "refill"
+    WASHING_PAD = "padWash"
+    UNKNOWN = "unknown"
+
+    @classmethod
+    def from_report(cls, value: str) -> "MissionPhase":
+        if value == "chargingerror":
+            return cls.CHARGING_ERROR
+        return cls(value) if value in cls else cls.UNKNOWN
+
+
 class ObstacleAvoidance(IntEnum):
     """Classic robot-wide preference. OFF can still allow dock detection."""
 

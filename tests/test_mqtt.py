@@ -503,6 +503,32 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
                 {"machine-learning-parcel": "model-1"},
             )
 
+    async def test_cli_software_distinguishes_installed_firmware_and_update(
+        self,
+    ):
+        self.reported = {
+            "softwareVer": "installed",
+            "soundVer": 0,
+            "subModSwVer": {
+                "nav": "navigation-installed",
+                "parcels": {"machine-learning-parcel": "model-1"},
+            },
+            "deploymentId": "LANG-private",
+            "deploymentState": 3,
+        }
+        output = io.StringIO()
+        with redirect_stdout(output):
+            await _show(self.client, "software")
+        result = output.getvalue()
+        self.assertIn("Installed firmware installed", result)
+        self.assertIn("Audio version 0", result)
+        self.assertIn("Update status downloading", result)
+        self.assertIn("Update origin language_pack", result)
+        self.assertIn("Navigation  navigation-installed", result)
+        self.assertIn("Parcel machine-learning-parcel  model-1", result)
+        self.assertNotIn("LANG-private", result)
+        self.assertTrue(self.messages.empty())
+
     async def test_audio_pack_is_independent_of_installed_firmware(
         self,
     ) -> None:

@@ -442,6 +442,45 @@ async def _show_dock_history(
             )
 
 
+async def _show_software(
+    client: RoombaCloudClient, robot: AccountRobot
+) -> None:
+    software = await client.software(robot)
+    print(
+        "  Installed firmware",
+        software.version if software.version is not None else "unknown",
+    )
+    print("  Audio version", _measurement(software.audio_version, ""))
+    if software.last_updated_at is not None:
+        print("  Last update", software.last_updated_at.isoformat())
+    if software.update_status is not None:
+        print("  Update status", software.update_status.value)
+    if software.update_error_code is not None:
+        print("  Update error", software.update_error_code)
+    if software.update_origin is not None:
+        print("  Update origin", software.update_origin.value)
+    components = software.components
+    if components is None:
+        return
+    for label, version in (
+        ("Mobility", components.mobility),
+        ("Mobility bootloader", components.mobility_bootloader),
+        ("Navigation", components.navigation),
+        ("Power", components.power),
+        ("Safety", components.safety),
+        ("Bumper", components.bumper),
+        ("AOA", components.aoa),
+        ("Camera", components.camera),
+        ("Linux", components.linux),
+        ("Connectivity", components.connectivity),
+    ):
+        if version is not None:
+            print(f"  {label}  {version}")
+    if components.parcels is not None:
+        for name, version in components.parcels.items():
+            print(f"  Parcel {name}  {version}")
+
+
 async def _show_notifications(
     client: RoombaCloudClient, robot: AccountRobot
 ) -> None:
@@ -554,6 +593,8 @@ async def _show(
                             else sorted(commands, key=lambda c: c.name)
                         ),
                     )
+            elif command == "software":
+                await _show_software(client, robot)
             elif command == "dock-history":
                 await _show_dock_history(client, robot)
             elif command == "notifications":
@@ -622,6 +663,7 @@ def main() -> None:
             "schedule",
             "upcoming",
             "state",
+            "software",
             "lifetime",
             "dock-history",
             "notifications",

@@ -33,6 +33,7 @@ class Deployment:
     iot_topic_prefix: str | None
     robot_topic_prefix: str | None
     user_services_base: str | None
+    secure_certificate_base: str | None = None
 
     def mqtt_route(self) -> MqttRoute:
         """Require the three connection fields checked by Classic."""
@@ -86,6 +87,7 @@ class _Deployment(TypedDict, total=False):
     iotTopics: str
     irbtTopics: str
     userServicesBase: str
+    httpProdSecBaseAuth: str
     discoveryTTL: int
 
 
@@ -158,6 +160,7 @@ def _deployment(row: _Deployment) -> Deployment:
         iot_topic_prefix=row.get("iotTopics"),
         robot_topic_prefix=row.get("irbtTopics"),
         user_services_base=row.get("userServicesBase"),
+        secure_certificate_base=row.get("httpProdSecBaseAuth"),
     )
 
 

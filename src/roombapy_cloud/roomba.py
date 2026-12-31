@@ -206,6 +206,11 @@ class RoombaCloudClient(Gateway):
         """Whether the account session is open."""
         return self._resources is not None
 
+    @property
+    def app_certificate(self) -> str | None:
+        """Application certificate reported by the current account login."""
+        return None if self._session is None else self._session.app_certificate
+
     async def __aenter__(self) -> Self:
         await self.connect()
         return self

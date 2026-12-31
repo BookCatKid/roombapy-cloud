@@ -12,7 +12,8 @@
 - [ ] Check cloud availability of `GetRobotPositionCommand,Get`. Associate positions with localization confidence, map, revision and timestamp. Reuse roombapy for supported local positioning.
 - [ ] Test geometry across floor transitions, overlapping rooms, boundaries, invalid rings, multi-polygons, missing layers and rotated frames. Expose distances or physical areas only after verifying units.
 - [ ] Investigate Series 900 Wi-Fi heat maps, coverage grids and mission path samples. Keep signal quality, cleaned area and inferred travel separate.
-- [ ] Trace obstacle-review metadata and object decisions through `GetMissionImageMetadata` and `ApproveMissionImages`. Keep private imagery opt-in, separate reads from feedback and avoid incidental storage or logging.
+- [ ] Trace obstacle image approval and feedback through `ApproveMissionImages`. Keep private imagery opt-in, separate reads from feedback and avoid incidental storage or logging.
+- [ ] Verify obstacle image metadata, bundle download and decryption on a real mission with image files. Check app certificate provisioning and key association for a new app installation without persisting keys in the library.
 
 ## Mission controls and preferences
 

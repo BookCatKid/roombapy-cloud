@@ -95,6 +95,26 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(deployment.iot_topic_prefix, "cloud")
                 self.assertIsNone(services.ttl_seconds)
 
+    def test_deployment_preserves_secure_certificate_base(self) -> None:
+        services = parse_app_services(
+            {
+                "current_deployment": "main",
+                "deployments": {
+                    "main": {
+                        "httpBaseAuth": "https://gateway.example/",
+                        "httpProdSecBaseAuth": (
+                            "https://certificate.example/"
+                        ),
+                    }
+                },
+            }
+        )
+        deployment = services.deployments["main"]
+        self.assertEqual(
+            deployment.secure_certificate_base,
+            "https://certificate.example/",
+        )
+
     async def test_robots_use_their_own_authenticated_gateways(self):
         def respond(request: httpx.Request) -> httpx.Response:
             if request.url.host == "disc-prod.iot.irobotapi.com":

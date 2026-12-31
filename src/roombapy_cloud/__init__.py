@@ -93,6 +93,17 @@ from .missions import (
 )
 from .modes import ObstacleAvoidance, ObstacleSensitivity, OperatingMode
 from .notifications import Notification
+from .obstacles import (
+    DecodedObstacleImage,
+    ObstacleBoundingBox,
+    ObstacleFile,
+    ObstacleFileType,
+    ObstacleImage,
+    ObstacleImageBundle,
+    ObstacleImageMetadata,
+    ObstacleManifest,
+    ObstaclePose,
+)
 from .pads import PadWetness, PassOverlap
 from .preferences import CleaningPasses, CleaningPreferences, VacuumPower
 from .profiles import SuctionLevel
@@ -139,6 +150,7 @@ __all__ = [
     "Control",
     "CurrentJob",
     "CurrentState",
+    "DecodedObstacleImage",
     "DockControl",
     "DockStatus",
     "Favorite",
@@ -172,6 +184,14 @@ __all__ = [
     "MissionTimeline",
     "Notification",
     "ObstacleAvoidance",
+    "ObstacleBoundingBox",
+    "ObstacleFile",
+    "ObstacleFileType",
+    "ObstacleImage",
+    "ObstacleImageBundle",
+    "ObstacleImageMetadata",
+    "ObstacleManifest",
+    "ObstaclePose",
     "ObstacleSensitivity",
     "OperatingMode",
     "PadWetness",

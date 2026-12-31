@@ -565,6 +565,7 @@ version = "0.1.0b1"
 source = { editable = "." }
 dependencies = [
     { name = "awscrt" },
+    { name = "cryptography" },
     { name = "httpx" },
 ]
 
@@ -581,6 +582,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "awscrt", specifier = ">=0.38.3" },
+    { name = "cryptography", specifier = ">=51.0.1" },
     { name = "httpx" },
 ]
 

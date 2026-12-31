@@ -56,6 +56,7 @@ The `RoombaCloudClient` is the entry point for cloud operations. The examples be
 | Live updates | `watch()`, `watch_all()`, `watch_settings()`, `watch_schedule()` |
 | Cleaning history | `mission_history()`, `mission_detail()`, `household_history()`, `area_history()` |
 | Maps and estimates | `smart_maps()`, `map_geometry()`, `mission_map()`, `time_estimates()` |
+| Obstacle images | `obstacle_image_metadata()`, `obstacle_image_url()`, `obstacle_image_bundle()` |
 | Cleaning controls | `start()`, `pause()`, `resume()`, `stop()`, `dock()`, `clean_rooms()`, `clean_areas()` |
 | Planning | `schedule()`, `upcoming_cleanings()`, `favorites()`, `preview_selection()` |
 | Maintenance | `lifetime()`, `maintenance_parts()`, `maintenance_alerts()` |
@@ -122,6 +123,46 @@ use `compare_map_revisions(old.floor, new.floor)`. Unmatched IDs are reported
 without guessing which old room became a new one. Missing layers stay unknown.
 
 Schedule times are local to the robot. The enabled flag is separate from the global schedule hold. The library keeps unknown values distinct from known empty lists, disabled settings and zero measurements.
+
+### Obstacle images
+
+Obstacle images are opt-in private mission data. Reading metadata does not
+download image bytes, and the library does not write images to disk or send
+feedback.
+
+```python
+from pathlib import Path
+
+from cryptography.hazmat.primitives import serialization
+
+with Path("app-key.pem").open("rb") as key_file:
+    app_key = serialization.load_pem_private_key(
+        key_file.read(), password=None
+    )
+
+metadata = await cloud.obstacle_image_metadata(robot, mission.number)
+print(metadata.approval_status, [image.image_id for image in metadata.images])
+
+bundle = await cloud.obstacle_image_bundle(robot, mission.number)
+for image in bundle.decrypt_images(
+    app_id=cloud.application_id,
+    private_key=app_key,
+):
+    print(image.image_id, len(image.data))
+```
+
+Pass `image_ids=` to `decrypt_images()` to decrypt only selected images.
+The robot must already be registered in the iRobot app. Classic reports that
+as `user_cert=True` on the robot; image methods refuse a robot without it
+instead of registering a robot epoch key.
+
+Bundle keys use the app installation ID and its RSA private key. The library
+does not create, persist or upload app identities, certificates, RSA keys or
+robot registration keys. Supply a stable `AppInfo` and keep its private key in
+your own secure storage. `cloud.app_certificate` exposes the `app_cert` value
+from the current login when Classic includes it; the library does not request
+a new application certificate automatically, so an unrelated app ID cannot
+decrypt another installation's bundle.
 
 ### Control a robot
 

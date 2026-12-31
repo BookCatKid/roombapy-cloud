@@ -48,6 +48,7 @@ def account():
                     "cap": {},
                 }
             },
+            "app_cert": "test-certificate",
             "credentials": {
                 "AccessKeyId": "synthetic",
                 "SecretKey": "test-only",
@@ -127,6 +128,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
                 http=http, country_code="GB", app=APP, get_identity=identities
             ) as cloud:
                 (robot,) = await cloud.robots()
+                self.assertEqual(cloud.app_certificate, "test-certificate")
                 with self.assertRaises(RoombaCloudAuthError):
                     await cloud.mission_history(robot)
                 (mission,) = await cloud.mission_history(robot)

@@ -83,6 +83,27 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
         )
         return client, session
 
+    async def test_app_certificate_tracks_current_login(self) -> None:
+        async def login_with_cert() -> LoginResponse:
+            response = login_response()
+            response["app_cert"] = "certificate"
+            return response
+
+        async def login_without_cert() -> LoginResponse:
+            response = login_response()
+            response["app_cert"] = None
+            return response
+
+        for factory, expected in (
+            (login_with_cert, "certificate"),
+            (login_without_cert, None),
+        ):
+            with self.subTest(expected=expected):
+                session = await self.enterAsyncContext(AccountSession(factory))
+                self.assertIsNone(session.app_certificate)
+                await session.robots()
+                self.assertEqual(session.app_certificate, expected)
+
     async def test_signed_read_uses_app_region_and_robot_endpoint(self):
         def respond(request: httpx.Request) -> httpx.Response:
             self.assertEqual(request.url.host, "robot.example")

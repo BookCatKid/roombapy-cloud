@@ -5,7 +5,7 @@ from collections.abc import AsyncGenerator, Iterable, Mapping
 from dataclasses import replace
 from itertools import batched
 from typing import Literal, NotRequired, TypedDict, cast
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import awscrt.mqtt_request_response as mqtt
 import httpx
@@ -121,6 +121,13 @@ from .notifications import (
     NotificationResponse,
     parse_notifications,
     read_notification_message,
+)
+from .obstacles import (
+    ObstacleImageBundle,
+    ObstacleImageMetadata,
+    parse_obstacle_bundle,
+    parse_obstacle_image_metadata,
+    parse_obstacle_image_url,
 )
 from .preferences import CleaningPreferences
 from .registration import (
@@ -276,6 +283,11 @@ class Gateway:
         self._services: AppServices | None = services
 
     @property
+    def application_id(self) -> str:
+        """The caller-supplied app installation ID used by Classic."""
+        return self._app_id
+
+    @property
     def _http(self) -> httpx.AsyncClient:
         if self._transport is None:
             raise RoombaCloudConnectionError("Account session is closed")
@@ -382,6 +394,107 @@ class Gateway:
             cast("NotificationResponse", response.json()),
             robot_id=robot.robot_id,
         )
+
+    async def _obstacle_robot(self, robot: AccountRobot) -> AccountRobot:
+        if self._session is not None:
+            robot = await self._session.current_robot(robot)
+        if not robot.user_cert:
+            raise RoombaCloudServiceError(
+                "Robot has no cloud user registration certificate; "
+                + "register it in the iRobot app first"
+            )
+        return robot
+
+    def _obstacle_path(
+        self, robot: AccountRobot, action: str, mission_number: int
+    ) -> str:
+        if type(mission_number) is not int:
+            raise TypeError("Expected an integer mission number")
+        query = urlencode(
+            {
+                "association_id": self._app_id,
+                "mission_num": mission_number,
+            }
+        )
+        return (
+            f"v1/robots/{robot_path_segment(robot.robot_id)}"
+            f"/imageupload/{action}?{query}"
+        )
+
+    async def obstacle_image_metadata(
+        self, robot: AccountRobot, mission_number: int
+    ) -> ObstacleImageMetadata:
+        """Read one mission's obstacle image metadata without downloading images.
+
+        The robot must already have a cloud user registration certificate
+        reported by login. This library never creates or registers one.
+        """
+        target = await self._obstacle_robot(robot)
+        response = await self._request(
+            "GET",
+            target,
+            self._obstacle_path(target, "metadata", mission_number),
+        )
+        try:
+            return parse_obstacle_image_metadata(
+                cast("Mapping[str, object]", response.json())
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise RoombaCloudServiceError(
+                "Invalid obstacle image metadata"
+            ) from exc
+
+    async def _obstacle_image_url(
+        self, robot: AccountRobot, mission_number: int
+    ) -> str:
+        response = await self._request(
+            "GET",
+            robot,
+            self._obstacle_path(robot, "imagesurl", mission_number),
+        )
+        try:
+            bundle_url = parse_obstacle_image_url(
+                cast("Mapping[str, object]", response.json())
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise RoombaCloudServiceError(
+                "Invalid obstacle image bundle URL"
+            ) from exc
+        parsed = httpx.URL(bundle_url)
+        if (
+            parsed.scheme != "https"
+            or not parsed.host
+            or parsed.userinfo
+            or parsed.fragment
+        ):
+            raise RoombaCloudServiceError("Invalid obstacle image bundle URL")
+        return bundle_url
+
+    async def obstacle_image_url(
+        self, robot: AccountRobot, mission_number: int
+    ) -> str:
+        """Read the signed HTTPS URL for one mission's obstacle image bundle."""
+        target = await self._obstacle_robot(robot)
+        return await self._obstacle_image_url(target, mission_number)
+
+    async def obstacle_image_bundle(
+        self, robot: AccountRobot, mission_number: int
+    ) -> ObstacleImageBundle:
+        """Download and unpack one mission's obstacle image bundle.
+
+        This downloads private mission imagery only when called explicitly.
+        Use ObstacleImageBundle.decrypt_images with the caller's app RSA key
+        to decrypt selected images; nothing is stored by the library.
+        """
+        target = await self._obstacle_robot(robot)
+        url = await self._obstacle_image_url(target, mission_number)
+        response = await public_get(self._http, url)
+        try:
+            return parse_obstacle_bundle(response.content)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise RoombaCloudServiceError(
+                "Invalid obstacle image bundle"
+            ) from exc
 
     async def survey(
         self, robot: AccountRobot, reference: SurveyReference

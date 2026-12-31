@@ -4,7 +4,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from .exceptions import AmbiguousTargetError
 from .lights import ChargingLightPattern
@@ -161,6 +161,7 @@ class AccountRobot:
     software_version: str | None
     deployment_id: str | None = field(repr=False)
     capabilities: RobotCapabilities
+    user_cert: bool = False
     ownership: RobotOwnership | None = field(default=None, compare=False)
 
     @property
@@ -639,10 +640,12 @@ class _Robot(TypedDict, total=False):
     password: str
     cap: CapabilityFields | None
     digiCap: DigitalCapabilityFields | None
+    user_cert: bool
 
 
 class LoginPayload(TypedDict):
     robots: dict[str, _Robot]
+    app_cert: NotRequired[str | None]
 
 
 class RobotOmission(StrEnum):
@@ -734,6 +737,7 @@ def read_inventory(response: LoginPayload) -> AccountInventory:
                 capabilities=read_capabilities(
                     row.get("cap"), digital, sku, version, category=category
                 ),
+                user_cert=row.get("user_cert") is True,
             )
         )
     return AccountInventory(tuple(robots), tuple(omissions))

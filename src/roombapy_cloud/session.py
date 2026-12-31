@@ -59,6 +59,7 @@ class _Login:
     provider: auth.AwsCredentialsProvider
     expires_at: datetime
     groups: dict[str | None, Authorization]
+    app_cert: str | None
 
     def require_robot(self, robot: AccountRobot) -> AccountRobot:
         current = self.inventory.current_robot(robot)
@@ -313,6 +314,11 @@ class AccountSession:
         )
         return login.inventory, live
 
+    @property
+    def app_certificate(self) -> str | None:
+        """Application certificate from the current login, if reported."""
+        return None if self._current is None else self._current.app_cert
+
     async def robots(
         self, *, refresh: bool = False
     ) -> tuple[AccountRobot, ...]:
@@ -347,6 +353,7 @@ class AccountSession:
             raise RoombaCloudAuthError(
                 "Missing time zone or expired Classic login"
             )
+        app_cert = response.get("app_cert")
         login = _Login(
             cognito_id=credentials["CognitoId"],
             inventory=read_inventory(response),
@@ -357,6 +364,7 @@ class AccountSession:
             ),
             expires_at=expiration,
             groups=authorizations(response.get("connection_tokens", [])),
+            app_cert=app_cert if type(app_cert) is str else None,
         )
         if self._closed:
             raise RuntimeError("Account session is closed")

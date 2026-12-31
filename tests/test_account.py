@@ -15,6 +15,7 @@ from roombapy_cloud import (
 from roombapy_cloud.account import (
     CapabilityFields,
     DigitalCapabilityFields,
+    LoginPayload,
     parse_account_robots,
 )
 from roombapy_cloud.shadows import parse_identity
@@ -48,6 +49,41 @@ class AccountRobots(unittest.TestCase):
         self.assertEqual(ambiguous.exception.candidates, (robots[0], renamed))
         self.assertIs(ambiguous.exception.candidates[0], robots[0])
         self.assertIsInstance(ambiguous.exception.candidates[0], AccountRobot)
+
+    def test_user_registration_certificate_flag_requires_a_json_bool(
+        self,
+    ) -> None:
+        payload = cast(
+            "LoginPayload",
+            cast(
+                "object",
+                {
+                    "robots": {
+                        "a": {
+                            "sku": "i710020",
+                            "password": "dummy",
+                            "user_cert": True,
+                        },
+                        "b": {
+                            "sku": "i710020",
+                            "password": "dummy",
+                            "user_cert": False,
+                        },
+                        "c": {"sku": "i710020", "password": "dummy"},
+                        "d": {
+                            "sku": "i710020",
+                            "password": "dummy",
+                            "user_cert": "true",
+                        },
+                    }
+                },
+            ),
+        )
+        robots = parse_account_robots(payload)
+        self.assertEqual(
+            {robot.robot_id: robot.user_cert for robot in robots},
+            {"a": True, "b": False, "c": False, "d": False},
+        )
 
     def test_cleaning_roles_are_independent_of_teaming_and_mode_selection(
         self,

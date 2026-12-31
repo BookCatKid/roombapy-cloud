@@ -9,6 +9,7 @@ from roombapy_cloud import (
     CleaningPasses,
     CleaningPreferences,
     MapVersion,
+    ObstacleSensitivity,
     OperatingMode,
     Room,
     SmartMap,
@@ -254,6 +255,48 @@ class SmartMaps(unittest.TestCase):
         self.assertEqual(unknown.obstacle_avoidance, 9)
         self.assertEqual(int(unknown.disabled_modes), 1028)
         self.assertFalse(unknown.mopping_allowed)
+
+    def test_area_policy_obstacle_sensitivities(self):
+        # Constructed from the native UMF dictionary reader. Live map
+        # policies can contain an explicitly empty sensitivity dictionary.
+        values = {"robot_dock": 2, "cables": 0}
+        policy: RoomPolicyRecord = {
+            "odoa_mode": 0,
+            "disabled_operating_modes": 0,
+            "override_operating_modes": 0,
+            "odoa_feats": values,
+        }
+        row: MapRecord = {
+            "pmap_id": "floor",
+            "active_pmapv_id": "revision",
+            "active_pmapv_details": {
+                "regions": [{"id": "3", "name": "Hall", "policies": policy}],
+                "zones": [
+                    {
+                        "id": "3",
+                        "name": "Table",
+                        "policies": {**policy, "odoa_feats": {}},
+                    }
+                ],
+            },
+        }
+        (floor,) = parse_smart_maps([row])
+        values["robot_dock"] = 0
+        self.assertEqual(
+            present(floor.room_policies)["3"].obstacle_sensitivities,
+            {
+                "robot_dock": ObstacleSensitivity.MID,
+                "cables": ObstacleSensitivity.OFF,
+            },
+        )
+        self.assertEqual(
+            present(floor.zone_policies)["3"].obstacle_sensitivities, {}
+        )
+        del policy["odoa_feats"]
+        (floor,) = parse_smart_maps([row])
+        self.assertIsNone(
+            present(floor.room_policies)["3"].obstacle_sensitivities
+        )
 
     def test_malformed_policy_cannot_look_like_an_unrestricted_room(self):
         policy: RoomPolicyRecord = {

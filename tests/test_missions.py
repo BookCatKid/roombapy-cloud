@@ -8,6 +8,7 @@ from roombapy_cloud import (
     MapVersion,
     MissionMatch,
     MissionOutcome,
+    ObstacleSensitivity,
     PassOverlap,
     VisitStatus,
     match_mission_history,
@@ -62,6 +63,47 @@ class MissionHistory(unittest.TestCase):
         )
         self.assertEqual(mission.cleaning_minutes, 0)
         self.assertIsNone(mission.recharges)
+
+    def test_obstacle_sensitivities_are_preserved(self):
+        # Constructed from the Classic history sensitivity mapping.
+        values = {"robot_dock": 2, "cables": 0}
+        report: HistoryRecord = {**MISSION, "odoaFeats": values}
+        (mission,) = parse_mission_history([report])
+        values["robot_dock"] = 0
+        self.assertEqual(
+            mission.obstacle_sensitivities,
+            {
+                "robot_dock": ObstacleSensitivity.MID,
+                "cables": ObstacleSensitivity.OFF,
+            },
+        )
+        report["odoaFeats"] = {}
+        self.assertEqual(
+            parse_mission_history([report])[0].obstacle_sensitivities, {}
+        )
+        del report["odoaFeats"]
+        self.assertIsNone(
+            parse_mission_history([report])[0].obstacle_sensitivities
+        )
+
+    def test_obstacle_sensitivity_firmware_enum(self):
+        # All four values from the Ruby PbODOASensitivity descriptor.
+        for code, sensitivity in enumerate(
+            (
+                ObstacleSensitivity.OFF,
+                ObstacleSensitivity.HIGH,
+                ObstacleSensitivity.MID,
+                ObstacleSensitivity.LOW,
+            )
+        ):
+            with self.subTest(code=code):
+                (mission,) = parse_mission_history(
+                    [{**MISSION, "odoaFeats": {"robot_dock": code}}]
+                )
+                self.assertIs(
+                    present(mission.obstacle_sensitivities)["robot_dock"],
+                    sensitivity,
+                )
 
     def test_android_completion_status_map(self):
         # Android 7.18.0 MissionHistoryItem.mCompletionStatusMap.

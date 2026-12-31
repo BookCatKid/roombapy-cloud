@@ -14,7 +14,12 @@ from .durations import (
     estimate_minutes,
 )
 from .exceptions import AmbiguousTargetError
-from .modes import OperatingMode, read_operating_mode
+from .modes import (
+    ObstacleSensitivity,
+    OperatingMode,
+    read_obstacle_sensitivities,
+    read_operating_mode,
+)
 from .preferences import CleaningPreferences
 
 
@@ -46,11 +51,17 @@ class AreaObstacleAvoidance(Enum):
 
 @dataclass(frozen=True, slots=True)
 class AreaPolicy:
-    """Reported map restrictions. An area override permits a disabled mode."""
+    """Reported map restrictions. An area override permits a disabled mode.
+
+    Obstacle sensitivities describe the reported categories; None means absent.
+    """
 
     obstacle_avoidance: AreaObstacleAvoidance | int
     disabled_modes: OperatingMode
     override_modes: OperatingMode
+    obstacle_sensitivities: Mapping[str, ObstacleSensitivity] | None = field(
+        default=None, hash=False
+    )
 
     @property
     def mopping_allowed(self) -> bool:
@@ -447,6 +458,7 @@ class RoomPolicyRecord(TypedDict):
     odoa_mode: int
     disabled_operating_modes: int
     override_operating_modes: int
+    odoa_feats: NotRequired[dict[str, int]]
 
 
 class _CleaningArea(_NamedArea, total=False):
@@ -579,6 +591,7 @@ def _area_policies(
             else code,
             disabled,
             overrides,
+            read_obstacle_sensitivities(policy.get("odoa_feats")),
         )
     return MappingProxyType(result)
 

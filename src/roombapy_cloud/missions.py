@@ -1,6 +1,6 @@
 """Classic mission timelines and cleaning history."""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from enum import IntEnum, IntFlag, StrEnum
@@ -34,6 +34,7 @@ from .maps import (
     SmartMap,
     read_polygon_outlines,
 )
+from .modes import ObstacleSensitivity, read_obstacle_sensitivities
 from .pads import (
     PadCategory,
     PassOverlap,
@@ -560,7 +561,8 @@ class Mission(_FinishedEvents):
     maps uses the service's persistent map list, or the detailed map records
     when that list is absent. robot_maps preserves the separate robot list.
     map_changes includes only versions with usable change logs, in report order.
-    It is None when no change logs were available.
+    It is None when no change logs were available. Obstacle sensitivities
+    describe the reported categories; None means absent.
     """
 
     number: int
@@ -603,6 +605,9 @@ class Mission(_FinishedEvents):
     linked_mission_id: str | None = field(default=None, repr=False)
     teaming_reports: tuple[TeamingReport, ...] | None = None
     pass_overlap: PassOverlap | None = None
+    obstacle_sensitivities: Mapping[str, ObstacleSensitivity] | None = field(
+        default=None, hash=False
+    )
 
     def _timeline_versions(self) -> Iterator[MapVersion]:
         """Yield the exact revisions of unnamed timeline locations."""
@@ -1252,6 +1257,7 @@ class HistoryRecord(TypedDict, total=False):
     numTanks: int
     detectedPad: str
     rankOverlap: int
+    odoaFeats: dict[str, int]
     softwareVer: Required[str]
     durationM: Required[int]
     runM: Required[int]
@@ -2329,6 +2335,9 @@ def parse_mission_history(
                 tanks_used=row.get("numTanks"),
                 detected_pad=PadCategory.from_report(row.get("detectedPad")),
                 pass_overlap=PassOverlap.preset(row.get("rankOverlap")),
+                obstacle_sensitivities=read_obstacle_sensitivities(
+                    row.get("odoaFeats")
+                ),
                 software_version=row["softwareVer"],
                 reported_duration_minutes=row["durationM"],
                 cleaning_minutes=row["runM"],

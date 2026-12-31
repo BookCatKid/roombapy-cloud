@@ -89,7 +89,7 @@ from .missions import (
     ZoneVisit,
     join_mission_details,
 )
-from .modes import ObstacleAvoidance, OperatingMode
+from .modes import ObstacleAvoidance, ObstacleSensitivity, OperatingMode
 from .notifications import Notification
 from .pads import PadWetness, PassOverlap
 from .preferences import CleaningPasses, CleaningPreferences, VacuumPower
@@ -169,6 +169,7 @@ __all__ = [
     "MissionTimeline",
     "Notification",
     "ObstacleAvoidance",
+    "ObstacleSensitivity",
     "OperatingMode",
     "PadWetness",
     "PartLife",

@@ -1,7 +1,7 @@
 """Prepared selection checks against current Classic map records."""
 
 import unittest
-from typing import TypedDict, Unpack
+from typing import Unpack
 
 from roombapy_cloud import (
     Cleaning,
@@ -21,6 +21,7 @@ from roombapy_cloud.maps import (
     AreaPolicy,
     MapRecord,
     MapVersion,
+    RoomPolicyRecord,
     parse_smart_maps,
 )
 from tests.assertions import present
@@ -47,13 +48,7 @@ def account_robot(**cap: Unpack[CapabilityFields]) -> AccountRobot:
     return robot
 
 
-class _PolicyFields(TypedDict):
-    odoa_mode: int
-    disabled_operating_modes: int
-    override_operating_modes: int
-
-
-def policy_fields(policy: AreaPolicy) -> _PolicyFields:
+def policy_fields(policy: AreaPolicy) -> RoomPolicyRecord:
     odoa = policy.obstacle_avoidance
     return {
         "odoa_mode": (

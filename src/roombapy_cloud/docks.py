@@ -457,6 +457,7 @@ class EvacuationReport:
 class DockLifetime:
     """Lifetime counters for one dock.
 
+    last_software_update is read from Unix-second lastSwDate.
     raw_total_evacuation_time has an unverified unit; motor_count is a
     vendor-specific diagnostic counter with unverified increment semantics.
     """

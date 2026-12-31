@@ -98,9 +98,8 @@
 
 - [ ] Continue Classic MQTT and cloud compatibility research by family when features or discrepancies arise; compare the relevant behavior with the active app.
 - [ ] Revisit operating-mode statistics if new app or gateway evidence emerges.
-- [ ] Establish the meaning of Classic navigation statistics and cleaning rates only if the original app, firmware or real reports establish their fields and units.
+- [ ] Expose Classic navigation statistics or cleaning rates only if the original app, firmware or real reports establish their fields and units.
 - [ ] Trace whether Classic exposes live-view timeline events and their end statuses. Verify active and planned area status codes separately from finished visits.
-- [ ] Resolve diagnostic disconnect reasons, update-time units and mop/travel status semantics before exposing named interpretations.
-- [ ] Confirm total dock evacuation time units and motor counter increment semantics with independent evidence.
+- [ ] Keep diagnostic disconnect reasons raw and resolve remaining mop/travel timeline status codes only if the app or firmware supplies named meanings.
 - [ ] Evaluate remaining upstream local-transport feature candidates separately; document model/firmware boundaries before proposing changes.
 - [ ] Follow up on upstream typed commands with opt-in confirmation of fresh reported state (no automatic resend), then direct control helpers and remaining mission parameters.

@@ -633,6 +633,8 @@ class CurrentState(_Snapshot):
     """One UTC timestamped snapshot. Unreported values are unknown.
 
     offset_events pairs each reported UTC transition with its new fixed offset.
+    last_disconnect_code is the raw firmware diagnostic reason, not a named
+    connection cause.
     """
 
     source: StateSource = field(
@@ -1375,6 +1377,7 @@ class RobotSoftware(_Snapshot):
     """Installed software and the last command reported in the software shadow.
 
     audio_version identifies the audio pack used for language selection.
+    last_updated_at is the UTC time parsed from lastSwUpdate.
     """
 
     version: str | None

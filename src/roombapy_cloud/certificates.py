@@ -15,8 +15,8 @@ from .exceptions import CloudResponseError, RoombaCloudServiceError
 from .login import GigyaIdentity
 
 _ALGORITHM_INFO = "MA0GCSqGSIb3DQEBCwUA"
-_SIGNED_PARAMETERS = ("AppId", "userId", "epoch", "key")
-_REPLY_KEYS = ("userId", "AppId")
+_SIGNED_PARAMETERS = ("appId", "userId", "epoch", "key")
+_REPLY_KEYS = ("userId", "appId")
 _CLOUD_ACCOUNT_NAMES = {
     "prod": "Production",
     "prod-cn": "Production CN",
@@ -56,7 +56,7 @@ def build_app_certificate_request(
     )
     public_key_text = b64encode(public_key).decode("ascii")
     parameters = [
-        {"token": "AppId", "value": app_id},
+        {"token": "appId", "value": app_id},
         {"token": "userId", "value": identity.uid},
         {"token": "epoch", "value": "1"},
         {"token": "key", "value": public_key_text},
@@ -70,7 +70,7 @@ def build_app_certificate_request(
     return {
         "certification": {
             "parameters": parameters,
-            "algorithmInfo": _ALGORITHM_INFO,
+            "algInfo": _ALGORITHM_INFO,
             "signedParameters": list(_SIGNED_PARAMETERS),
             "signature": b64encode(signature).decode("ascii"),
             "replyKeys": list(_REPLY_KEYS),

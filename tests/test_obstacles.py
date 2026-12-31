@@ -549,7 +549,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(
                     parameters[0],
-                    {"token": "AppId", "value": "ANDROID-test"},
+                    {"token": "appId", "value": "ANDROID-test"},
                 )
                 self.assertEqual(body["cloudEnv"], "Production")
                 gigya = cast("dict[str, object]", body["gigya"])

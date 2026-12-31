@@ -52,21 +52,19 @@ class AppCertificateProtocol(unittest.TestCase):
         self.assertEqual(
             parameters,
             [
-                {"token": "AppId", "value": "ANDROID-install"},
+                {"token": "appId", "value": "ANDROID-install"},
                 {"token": "userId", "value": "user-id"},
                 {"token": "epoch", "value": "1"},
                 {"token": "key", "value": public_key_text},
             ],
         )
-        self.assertEqual(
-            certification["algorithmInfo"], "MA0GCSqGSIb3DQEBCwUA"
-        )
+        self.assertEqual(certification["algInfo"], "MA0GCSqGSIb3DQEBCwUA")
         self.assertEqual(
             certification["signedParameters"],
-            ["AppId", "userId", "epoch", "key"],
+            ["appId", "userId", "epoch", "key"],
         )
-        self.assertEqual(certification["replyKeys"], ["userId", "AppId"])
-        signed = f"AppIdANDROID-installuserIduser-idepoch1key{public_key_text}"
+        self.assertEqual(certification["replyKeys"], ["userId", "appId"])
+        signed = f"appIdANDROID-installuserIduser-idepoch1key{public_key_text}"
         signature = cast("str", certification["signature"])
         key.public_key().verify(
             base64.b64decode(signature),

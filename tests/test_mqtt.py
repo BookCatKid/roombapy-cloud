@@ -134,12 +134,18 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             "mosquitto", "-c", str(config), stderr=asyncio.subprocess.PIPE
         )
         self.addAsyncCleanup(self.stop_broker)
+        startup: list[str] = []
         async with asyncio.timeout(5):
             while line := await present(self.process.stderr).readline():
+                startup.append(line.decode(errors="replace"))
                 if b" running" in line:
                     break
             else:
-                self.fail("Mosquitto failed to start")
+                code = await self.process.wait()
+                self.fail(
+                    f"Mosquitto failed to start (exit {code}):\n"
+                    + "".join(startup)
+                )
 
         self.server = mqtt.Connection(mqtt.Client(), HOST, port, "simulator")
         await asyncio.wrap_future(self.server.connect())

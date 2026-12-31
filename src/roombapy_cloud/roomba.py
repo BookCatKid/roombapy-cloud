@@ -17,11 +17,13 @@ from typing import Self, Unpack, overload
 from uuid import uuid4
 
 import httpx
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from ._broker import Broker
 from ._cloud import Gateway
 from .account import AccountRobot
 from .actions import RobotActions, robot_actions
+from .certificates import request_app_certificate
 from .client import ShadowClient
 from .commands import (
     AreaType,
@@ -46,6 +48,7 @@ from .discovery import (
 from .docks import DockControl, DockHistory
 from .estimates import CleaningPreview, TimeEstimate, cleaning_preview
 from .exceptions import (
+    RoombaCloudConnectionError,
     RoombaCloudError,
     RoombaCloudServiceError,
 )
@@ -165,6 +168,9 @@ class RoombaCloudClient(Gateway):
     email and password.
     """
 
+    _app_private_key: rsa.RSAPrivateKey | None
+    _app_certificate: str | None
+
     def __init__(
         self,
         email: str | None = None,
@@ -174,6 +180,8 @@ class RoombaCloudClient(Gateway):
         http: httpx.AsyncClient | None = None,
         app: AppInfo | None = None,
         get_identity: Callable[[], Awaitable[GigyaIdentity]] | None = None,
+        app_private_key: rsa.RSAPrivateKey | None = None,
+        app_certificate: str | None = None,
     ) -> None:
         if get_identity is None:
             if not email or not password:
@@ -191,6 +199,8 @@ class RoombaCloudClient(Gateway):
             if country_code is None
             else country_code,
             language_tag=self._app.language,
+            app_private_key=app_private_key,
+            app_certificate=app_certificate,
         )
         self._email: str | None = email
         self._password: str | None = password
@@ -198,6 +208,9 @@ class RoombaCloudClient(Gateway):
             get_identity
         )
         self._provided_http: httpx.AsyncClient | None = http
+        self._identity_provider: (
+            Callable[[], Awaitable[GigyaIdentity]] | None
+        ) = None
         self._lifecycle: asyncio.Lock = asyncio.Lock()
         self._resources: AsyncExitStack | None = None
 
@@ -205,11 +218,6 @@ class RoombaCloudClient(Gateway):
     def connected(self) -> bool:
         """Whether the account session is open."""
         return self._resources is not None
-
-    @property
-    def app_certificate(self) -> str | None:
-        """Application certificate reported by the current account login."""
-        return None if self._session is None else self._session.app_certificate
 
     async def __aenter__(self) -> Self:
         await self.connect()
@@ -258,10 +266,59 @@ class RoombaCloudClient(Gateway):
                     )
                 )
                 await session.robots()
+                certificate = session.app_certificate or self._app_certificate
+                if certificate is None and self._app_private_key is not None:
+                    certificate = await request_app_certificate(
+                        http,
+                        services=services,
+                        app_id=self._app_id,
+                        country_code=self._country,
+                        private_key=self._app_private_key,
+                        identity=await identity(),
+                    )
+                self._app_certificate = certificate
+                self._identity_provider = identity
                 self._session: AccountSession | None = session
                 self._transport: httpx.AsyncClient | None = http
                 self._services: AppServices | None = services
                 self._resources = stack.pop_all()
+
+    async def create_app_certificate(
+        self,
+        private_key: rsa.RSAPrivateKey | None = None,
+        *,
+        identity: GigyaIdentity | None = None,
+    ) -> str:
+        """Register this app installation's public key and cache its certificate.
+
+        This calls Classic /CreateAppCertificate, which associates the public
+        key with the account and app installation ID. Nothing is persisted by
+        the library. Supply the same stable AppInfo and private key later, or
+        pass the returned certificate as app_certificate to avoid recreating it.
+        """
+        if self._resources is None or self._services is None:
+            raise RoombaCloudConnectionError("Account session is closed")
+        key = private_key or self._app_private_key
+        if key is None:
+            raise ValueError("An app RSA private key is required")
+        if identity is None:
+            provider = self._identity_provider
+            if provider is None:
+                raise RoombaCloudConnectionError(
+                    "Account identity is unavailable"
+                )
+            identity = await provider()
+        certificate = await request_app_certificate(
+            self._http,
+            services=self._services,
+            app_id=self._app_id,
+            country_code="US" if self._country is None else self._country,
+            private_key=key,
+            identity=identity,
+        )
+        self._app_private_key = key
+        self._app_certificate = certificate
+        return certificate
 
     async def disconnect(self) -> None:
         """Release local resources without changing the remote account."""
@@ -271,6 +328,7 @@ class RoombaCloudClient(Gateway):
                 self._transport = None
                 self._session = None
                 self._services = None
+                self._identity_provider = None
                 await resources.aclose()
 
     async def _controls(

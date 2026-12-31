@@ -13,7 +13,7 @@
 - [ ] Test geometry across floor transitions, overlapping rooms, boundaries, invalid rings, multi-polygons, missing layers and rotated frames. Expose distances or physical areas only after verifying units.
 - [ ] Investigate Series 900 Wi-Fi heat maps, coverage grids and mission path samples. Keep signal quality, cleaned area and inferred travel separate.
 - [ ] Trace obstacle image approval and feedback through `ApproveMissionImages`. Keep private imagery opt-in, separate reads from feedback and avoid incidental storage or logging.
-- [ ] Verify obstacle image metadata, bundle download and decryption on a real mission with image files. Check app certificate provisioning and key association for a new app installation without persisting keys in the library.
+- [ ] Verify obstacle image metadata, bundle download, app certificate provisioning and decryption on a real mission with image files.
 
 ## Mission controls and preferences
 

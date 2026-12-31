@@ -130,16 +130,44 @@ Obstacle images are opt-in private mission data. Reading metadata does not
 download image bytes, and the library does not write images to disk or send
 feedback.
 
+The caller owns the app installation ID, RSA private key and optional
+certificate. Keep them in your own secure storage; the library only keeps the
+current values in memory.
+
 ```python
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
+from roombapy_cloud import AppInfo, RoombaCloudClient
 
-with Path("app-key.pem").open("rb") as key_file:
-    app_key = serialization.load_pem_private_key(
-        key_file.read(), password=None
-    )
+# Load a stable installation ID and its RSA key from caller-owned storage.
+app_key = serialization.load_pem_private_key(
+    Path("app-key.pem").read_bytes(), password=None
+)
+app = AppInfo(Path("app-id.txt").read_text().strip(), "1.0", "en", "my-client")
 
+async with RoombaCloudClient(
+    email,
+    password,
+    app=app,
+    app_private_key=app_key,
+) as cloud:
+    for image in await cloud.obstacle_images(robot, mission.number):
+        print(image.image_id, len(image.data))
+```
+
+If login omits `app_cert`, constructing the client with `app_private_key`
+registers that public key through Classic `/CreateAppCertificate` once during
+connect. That is an account write associating the key with your app
+installation ID. To avoid repeating it after reconnecting, persist the
+certificate returned by `cloud.app_certificate` and pass it as
+`app_certificate=`. You can also call `await cloud.create_app_certificate()`
+explicitly after connecting. A stable official-style ID such as
+`ANDROID-<UUID>` and the same RSA key are what make the certificate reusable.
+
+Reads stay separate from downloads and feedback:
+
+```python
 metadata = await cloud.obstacle_image_metadata(robot, mission.number)
 print(metadata.approval_status, [image.image_id for image in metadata.images])
 
@@ -147,22 +175,21 @@ bundle = await cloud.obstacle_image_bundle(robot, mission.number)
 for image in bundle.decrypt_images(
     app_id=cloud.application_id,
     private_key=app_key,
+    image_ids=["selected-image-id"],
 ):
     print(image.image_id, len(image.data))
 ```
 
-Pass `image_ids=` to `decrypt_images()` to decrypt only selected images.
+`metadata` lists the manifest and obstacle images without downloading bytes.
+`obstacle_image_bundle()` downloads and unpacks only the requested mission
+bundle. It validates the app-key association and SHA-256 hashes before
+returning decrypted images. The library does not send image review feedback.
+
 The robot must already be registered in the iRobot app. Classic reports that
 as `user_cert=True` on the robot; image methods refuse a robot without it
-instead of registering a robot epoch key.
-
-Bundle keys use the app installation ID and its RSA private key. The library
-does not create, persist or upload app identities, certificates, RSA keys or
-robot registration keys. Supply a stable `AppInfo` and keep its private key in
-your own secure storage. `cloud.app_certificate` exposes the `app_cert` value
-from the current login when Classic includes it; the library does not request
-a new application certificate automatically, so an unrelated app ID cannot
-decrypt another installation's bundle.
+instead of registering a robot epoch key. The library does not create, upload
+or persist app identities, app certificates, RSA private keys or robot
+registration keys.
 
 ### Control a robot
 

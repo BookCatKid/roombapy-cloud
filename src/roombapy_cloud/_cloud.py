@@ -9,6 +9,7 @@ from urllib.parse import quote, urlencode
 
 import awscrt.mqtt_request_response as mqtt
 import httpx
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 from ._aws import StreamTransport, require_payload, subscription
 from ._broker import Broker
@@ -123,6 +124,7 @@ from .notifications import (
     read_notification_message,
 )
 from .obstacles import (
+    DecodedObstacleImage,
     ObstacleImageBundle,
     ObstacleImageMetadata,
     parse_obstacle_bundle,
@@ -267,6 +269,8 @@ class Gateway:
         session: AccountSession | None = None,
         country_code: str | None = None,
         language_tag: str | None = None,
+        app_private_key: rsa.RSAPrivateKey | None = None,
+        app_certificate: str | None = None,
     ) -> None:
         if not app_id:
             raise ValueError("Expected an app ID")
@@ -281,11 +285,21 @@ class Gateway:
         )
         self._language_tag: str | None = language_tag
         self._services: AppServices | None = services
+        self._app_private_key: rsa.RSAPrivateKey | None = app_private_key
+        self._app_certificate: str | None = app_certificate
 
     @property
     def application_id(self) -> str:
         """The caller-supplied app installation ID used by Classic."""
         return self._app_id
+
+    @property
+    def app_certificate(self) -> str | None:
+        """Current login certificate, supplied certificate or provisioned one."""
+        current = (
+            None if self._session is None else self._session.app_certificate
+        )
+        return current if current is not None else self._app_certificate
 
     @property
     def _http(self) -> httpx.AsyncClient:
@@ -476,6 +490,34 @@ class Gateway:
         """Read the signed HTTPS URL for one mission's obstacle image bundle."""
         target = await self._obstacle_robot(robot)
         return await self._obstacle_image_url(target, mission_number)
+
+    async def obstacle_images(
+        self,
+        robot: AccountRobot,
+        mission_number: int,
+        *,
+        image_ids: Iterable[str] | None = None,
+    ) -> tuple[DecodedObstacleImage, ...]:
+        """Download and decrypt obstacle images for one mission.
+
+        Requires an application RSA private key and an application
+        certificate already reported, supplied or provisioned on connect.
+        Pass image_ids to decrypt only selected manifest images.
+        """
+        if self._app_private_key is None:
+            raise RoombaCloudServiceError(
+                "An app RSA private key is required to decrypt obstacle images"
+            )
+        if self.app_certificate is None:
+            raise RoombaCloudServiceError(
+                "Missing application certificate; provision the app key first"
+            )
+        bundle = await self.obstacle_image_bundle(robot, mission_number)
+        return bundle.decrypt_images(
+            app_id=self._app_id,
+            private_key=self._app_private_key,
+            image_ids=image_ids,
+        )
 
     async def obstacle_image_bundle(
         self, robot: AccountRobot, mission_number: int

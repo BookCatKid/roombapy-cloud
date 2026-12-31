@@ -7,6 +7,7 @@ import json
 import os
 import tarfile
 import unittest
+from typing import cast
 
 import httpx
 from cryptography.hazmat.primitives import padding as symmetric_padding
@@ -14,8 +15,11 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from roombapy_cloud import (
+    AppInfo,
+    GigyaIdentity,
     ObstacleFileType,
     ObstacleImageMetadata,
+    RoombaCloudClient,
     RoombaCloudServiceError,
 )
 from roombapy_cloud._cloud import Gateway
@@ -24,6 +28,7 @@ from roombapy_cloud.obstacles import (
     parse_obstacle_bundle,
     parse_obstacle_image_metadata,
 )
+from tests.fixtures import login_response
 
 
 def _b64(data: bytes) -> str:
@@ -68,10 +73,12 @@ def _build_bundle(
     bad_image_hash: bool = False,
     bad_edek_hash: bool = False,
     omit_image_file: bool = False,
+    private_key: rsa.RSAPrivateKey | None = None,
 ) -> tuple[bytes, dict[str, bytes], rsa.RSAPrivateKey, dict[str, object]]:
-    private_key = rsa.generate_private_key(
-        public_exponent=65537, key_size=2048
-    )
+    if private_key is None:
+        private_key = rsa.generate_private_key(
+            public_exponent=65537, key_size=2048
+        )
     public_key = private_key.public_key()
     images = image_data or {"image-1": b"first image bytes"}
     kek = os.urandom(32)
@@ -472,6 +479,158 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
                 ):
                     await call(robot, 1)
         self.assertFalse(requested)
+
+    async def test_client_provisions_app_certificate_and_decrypts_images(
+        self,
+    ):
+        private_key = rsa.generate_private_key(
+            public_exponent=65537, key_size=2048
+        )
+        bundle_bytes, images, _, _ = _build_bundle(
+            app_id="ANDROID-test", private_key=private_key
+        )
+        identity = GigyaIdentity("user-id", "gigya-signature", 1700000000)
+
+        async def get_identity() -> GigyaIdentity:
+            return identity
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "disc-prod.iot.irobotapi.com":
+                return httpx.Response(
+                    200,
+                    json={
+                        "current_deployment": "main",
+                        "deployments": {
+                            "main": {
+                                "awsRegion": "us-east-1",
+                                "httpBase": "https://public.example/stage",
+                                "httpBaseAuth": (
+                                    "https://gateway.example/stage"
+                                ),
+                                "httpProdSecBaseAuth": (
+                                    "https://certificate.example"
+                                ),
+                            }
+                        },
+                        "gigya": {
+                            "api_key": "test-key",
+                            "datacenter_domain": "us1.gigya.com",
+                        },
+                    },
+                )
+            if request.url.host == "public.example":
+                response = login_response()
+                response["robots"] = {
+                    "unit": {
+                        "sku": "i710020",
+                        "password": "dummy",
+                        "user_cert": True,
+                    }
+                }
+                return httpx.Response(200, json=response)
+            if request.url.host == "certificate.example":
+                self.assertEqual(request.method, "POST")
+                self.assertEqual(request.url.path, "/CreateAppCertificate")
+                self.assertEqual(
+                    request.headers["content-type"], "application/json;"
+                )
+                self.assertNotIn("authorization", request.headers)
+                self.assertNotIn("cookie", request.headers)
+                body = cast(
+                    "dict[str, object]",
+                    cast("object", json.loads(request.content)),
+                )
+                certification = cast(
+                    "dict[str, object]", body["certification"]
+                )
+                parameters = cast(
+                    "list[dict[str, object]]",
+                    certification["parameters"],
+                )
+                self.assertEqual(
+                    parameters[0],
+                    {"token": "AppId", "value": "ANDROID-test"},
+                )
+                self.assertEqual(body["cloudEnv"], "Production")
+                gigya = cast("dict[str, object]", body["gigya"])
+                self.assertEqual(gigya["uid"], "user-id")
+                return httpx.Response(
+                    200,
+                    json={
+                        "parameters": [],
+                        "certification": "app-certificate",
+                    },
+                )
+            if request.url.host == "gateway.example":
+                self.assertEqual(request.method, "GET")
+                self.assertEqual(
+                    request.url.path,
+                    "/stage/v1/robots/unit/imageupload/imagesurl",
+                )
+                self.assertEqual(
+                    request.url.params["association_id"], "ANDROID-test"
+                )
+                self.assertEqual(request.url.params["mission_num"], "12")
+                return httpx.Response(
+                    200,
+                    json={"images_url": "https://bundle.example/bundle"},
+                )
+            self.assertEqual(str(request.url), "https://bundle.example/bundle")
+            self.assertNotIn("authorization", request.headers)
+            self.assertNotIn("cookie", request.headers)
+            return httpx.Response(200, content=bundle_bytes)
+
+        async with (
+            httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+            RoombaCloudClient(
+                get_identity=get_identity,
+                country_code="US",
+                http=http,
+                app=AppInfo("ANDROID-test", "1.0", "en", "test-device"),
+                app_private_key=private_key,
+            ) as cloud,
+        ):
+            self.assertEqual(cloud.app_certificate, "app-certificate")
+            (robot,) = await cloud.robots()
+            decoded = await cloud.obstacle_images(robot, 12)
+            self.assertEqual(
+                [(item.image_id, item.data) for item in decoded],
+                list(images.items()),
+            )
+
+    async def test_obstacle_images_require_app_key_and_certificate(self):
+        (robot,) = parse_account_robots(
+            {
+                "robots": {
+                    "unit": {
+                        "sku": "i710020",
+                        "password": "dummy",
+                        "user_cert": True,
+                    }
+                }
+            }
+        )
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda _request: httpx.Response(500)
+            ),
+            base_url="https://gateway.example",
+        ) as http:
+            without_key = Gateway(http, app_id="ANDROID-test")
+            with self.assertRaisesRegex(
+                RoombaCloudServiceError, "RSA private key"
+            ):
+                await without_key.obstacle_images(robot, 1)
+            without_cert = Gateway(
+                http,
+                app_id="ANDROID-test",
+                app_private_key=key,
+            )
+            with self.assertRaisesRegex(
+                RoombaCloudServiceError, "application certificate"
+            ):
+                await without_cert.obstacle_images(robot, 1)
 
     async def test_rejects_non_https_bundle_url_and_bad_mission_number(self):
         (robot,) = parse_account_robots(

@@ -9,6 +9,7 @@ from typing import NotRequired, TypedDict, overload
 
 from ._mission import MissionReference
 from ._wire import numeric_flag
+from .commands import MissionInitiator, read_mission_initiator
 from .sku import SkuType, classify_sku
 
 
@@ -417,14 +418,19 @@ def read_dock(
 
 @dataclass(frozen=True, slots=True)
 class EvacuationReport:
-    """One evacuation. A manual event may have no associated mission."""
+    """One evacuation and its initiating source.
+
+    The source can differ from the cleaning request. Manual evacuations
+    may have no mission number. raw_initiator retains the reported code.
+    """
 
     dock_id: str = field(repr=False)
     dock_sku: str | None
     dock_part_number: str | None
     dock_version: str
     robot_id: str = field(repr=False)
-    evacuation_type: str
+    initiator: MissionInitiator
+    raw_initiator: str = field(repr=False)
     mission_number: int | None
     dock_state: DockState | int
     reported_at: datetime
@@ -566,7 +572,8 @@ def _report(row: EvacuationRecord) -> EvacuationReport:
         dock_part_number=part if isinstance(part, str) else None,
         dock_version=row["dockVer"],
         robot_id=row["robotId"],
-        evacuation_type=row["evacType"],
+        initiator=read_mission_initiator(row["evacType"]),
+        raw_initiator=row["evacType"],
         mission_number=None if number == -1 else number,
         dock_state=read_dock_state(row["state"]),
         reported_at=datetime.fromtimestamp(row["timestamp"], UTC),

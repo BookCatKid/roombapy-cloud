@@ -443,6 +443,7 @@ class MissionStatus:
     mission_id: str | None = field(repr=False)
     mission_minutes: int | None
     initiator: MissionInitiator | None
+    raw_initiator: str | None = field(repr=False)
     operating_mode: OperatingMode | None = None
     started_at: datetime | None = None
     expires_at: datetime | None = None
@@ -757,6 +758,7 @@ def _mission_timer(value: int | None) -> int | None:
 def _read_mission_status(
     status: MissionStatusFields, timestamp: datetime, sku: str | None
 ) -> MissionStatus:
+    source = status.get("initiator")
     raw_cycle = status["cycle"]
     raw_phase = status["phase"]
     cycle = MissionCycle.from_report(raw_cycle)
@@ -808,9 +810,8 @@ def _read_mission_status(
         mission_id=status.get("missionId"),
         mission_minutes=minutes,
         area_sqft=status.get("sqft"),
-        initiator=read_mission_initiator(status["initiator"])
-        if "initiator" in status
-        else None,
+        raw_initiator=source,
+        initiator=None if source is None else read_mission_initiator(source),
         operating_mode=read_operating_mode(status.get("operatingMode")),
         started_at=datetime.fromtimestamp(start, UTC)
         if start is not None and start > 0

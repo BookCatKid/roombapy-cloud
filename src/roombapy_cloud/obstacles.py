@@ -7,6 +7,7 @@ import tarfile
 from base64 import b64decode, b64encode
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from io import BytesIO
 from math import isfinite
@@ -31,6 +32,26 @@ class ObstacleFileType(StrEnum):
     EDEK_LIST_KEK = "edek_list_kek"
     MISSION = "mission"
     TELEMETRY = "telemetry"
+    UNKNOWN = "unknown"
+
+
+class ObstacleApprovalStatus(StrEnum):
+    """The gateway's approval result, independent of image availability."""
+
+    APPROVED = "approved"
+    UNAPPROVED = "unapproved"
+    ERROR = "error"
+    UNKNOWN = "unknown"
+
+
+class ObstacleReviewStatus(StrEnum):
+    """Review state determined from the metadata of one mission."""
+
+    READY_FOR_REVIEW = "ready_for_review"
+    TIME_EXPIRED = "time_expired"
+    NO_IMAGES = "no_images"
+    COMPLETED = "completed"
+    ERROR = "error"
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +99,8 @@ class ObstacleFile:
     """One file named in a Classic secure-data manifest."""
 
     name: str = field(repr=False)
-    file_type: ObstacleFileType | str
+    file_type: ObstacleFileType
+    raw_file_type: str = field(repr=False)
     image: ObstacleImage | None = field(default=None, repr=False)
     bundle_id: str | None = field(default=None, repr=False)
     association_id: str | None = field(default=None, repr=False)
@@ -108,8 +130,37 @@ class ObstacleImageMetadata:
     """The mission image metadata response from Classic."""
 
     manifest: ObstacleManifest
-    creation_time: int
-    approval_status: str | None = None
+    created_at: datetime = field(repr=False)
+    approval_status: ObstacleApprovalStatus | None
+    raw_approval_status: str | None = field(repr=False)
+
+    @property
+    def review_expires_at(self) -> datetime:
+        """End of Classic's seven-day review window in UTC."""
+        return self.created_at + timedelta(days=7)
+
+    @property
+    def review_status(self) -> ObstacleReviewStatus:
+        """Current review state without downloading images or sending feedback."""
+        return self.review_status_at(datetime.now(UTC))
+
+    def review_status_at(self, instant: datetime) -> ObstacleReviewStatus:
+        """Evaluate the metadata at an aware instant.
+
+        Approval and approval errors take precedence over expiry. This
+        checks neither local review progress nor newer missions.
+        """
+        if self.approval_status is ObstacleApprovalStatus.APPROVED:
+            return ObstacleReviewStatus.COMPLETED
+        if self.approval_status is ObstacleApprovalStatus.ERROR:
+            return ObstacleReviewStatus.ERROR
+        if instant >= self.review_expires_at:
+            return ObstacleReviewStatus.TIME_EXPIRED
+        if self.manifest.error not in (None, "SUCCESS"):
+            return ObstacleReviewStatus.ERROR
+        if self.images:
+            return ObstacleReviewStatus.READY_FOR_REVIEW
+        return ObstacleReviewStatus.NO_IMAGES
 
     @property
     def images(self) -> tuple[ObstacleImage, ...]:
@@ -235,10 +286,11 @@ def _parse_image(record: Mapping[str, object]) -> ObstacleImage:
 
 def _parse_file(record: Mapping[str, object]) -> ObstacleFile:
     raw_type = _string(record["type"], "manifest file type")
-    try:
-        file_type: ObstacleFileType | str = ObstacleFileType(raw_type)
-    except ValueError:
-        file_type = raw_type
+    file_type = (
+        ObstacleFileType(raw_type)
+        if raw_type in ObstacleFileType
+        else ObstacleFileType.UNKNOWN
+    )
     image = None
     bundle_id = None
     association_id = None
@@ -253,6 +305,7 @@ def _parse_file(record: Mapping[str, object]) -> ObstacleFile:
     return ObstacleFile(
         name=_string(record["name"], "manifest file name"),
         file_type=file_type,
+        raw_file_type=raw_type,
         image=image,
         bundle_id=bundle_id,
         association_id=association_id,
@@ -276,12 +329,21 @@ def parse_obstacle_image_metadata(
     record: Mapping[str, object],
 ) -> ObstacleImageMetadata:
     """Read the Classic /imageupload/metadata JSON response."""
+    raw = _optional_string(record.get("approval_status"), "approval status")
+    approval = None
+    if raw is not None:
+        approval = (
+            ObstacleApprovalStatus(raw)
+            if raw in ObstacleApprovalStatus
+            else ObstacleApprovalStatus.UNKNOWN
+        )
     return ObstacleImageMetadata(
         manifest=_parse_manifest(_mapping(record["manifest"], "manifest")),
-        creation_time=_integer(record["creation_time"], "creation time"),
-        approval_status=_optional_string(
-            record.get("approval_status"), "approval status"
+        created_at=datetime.fromtimestamp(
+            _integer(record["creation_time"], "creation time"), UTC
         ),
+        approval_status=approval,
+        raw_approval_status=raw,
     )
 
 

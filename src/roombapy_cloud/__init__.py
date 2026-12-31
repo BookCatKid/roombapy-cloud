@@ -109,6 +109,7 @@ from .notifications import (
 )
 from .obstacles import (
     DecodedObstacleImage,
+    ObstacleApprovalStatus,
     ObstacleBoundingBox,
     ObstacleFile,
     ObstacleFileType,
@@ -117,6 +118,7 @@ from .obstacles import (
     ObstacleImageMetadata,
     ObstacleManifest,
     ObstaclePose,
+    ObstacleReviewStatus,
 )
 from .pads import PadWetness, PassOverlap
 from .preferences import CleaningPasses, CleaningPreferences, VacuumPower
@@ -216,6 +218,7 @@ __all__ = [
     "NotificationAction",
     "NotificationKind",
     "NotificationState",
+    "ObstacleApprovalStatus",
     "ObstacleAvoidance",
     "ObstacleBoundingBox",
     "ObstacleFile",
@@ -225,6 +228,7 @@ __all__ = [
     "ObstacleImageMetadata",
     "ObstacleManifest",
     "ObstaclePose",
+    "ObstacleReviewStatus",
     "ObstacleSensitivity",
     "OperatingMode",
     "PadWetness",

@@ -483,6 +483,7 @@ class MissionCommand:
     targets: tuple[AreaTarget, ...] | None = None
     timestamp: datetime | None = None
     initiator: MissionInitiator | None = None
+    raw_initiator: str | None = field(default=None, repr=False)
     event: CommandEventType | None = None
     raw_event: str | None = field(default=None, repr=False)
     map_version_id: str | None = field(default=None, repr=False)
@@ -826,6 +827,7 @@ def read_command(
     if "command" not in raw:
         raise TypeError("Expected a command name")
     name = raw["command"]
+    source = raw.get("initiator")
     raw_event = raw.get("event")
     event = None
     if raw_event is not None:
@@ -891,9 +893,8 @@ def read_command(
         timestamp=None
         if timestamp is None
         else datetime.fromtimestamp(timestamp, UTC),
-        initiator=read_mission_initiator(raw["initiator"])
-        if "initiator" in raw
-        else None,
+        raw_initiator=source,
+        initiator=None if source is None else read_mission_initiator(source),
         event=event,
         raw_event=raw_event,
         map_version_id=raw.get("pmapv_id"),

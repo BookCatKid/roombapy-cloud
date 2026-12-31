@@ -77,7 +77,7 @@ class MissionHistory(unittest.TestCase):
         self.assertIs(command.event, CommandEventType.UNKNOWN)
         self.assertEqual(command.raw_event, "futureEvent")
 
-    def test_named_mission_initiator_in_history_and_timeline(self):
+    def test_named_mission_initiator_in_history_and_timeline(self) -> None:
         for source, expected in (
             ("manual", MissionInitiator.MANUAL),
             ("localApp", MissionInitiator.LOCAL_APP),
@@ -94,6 +94,8 @@ class MissionHistory(unittest.TestCase):
                 {**TIMELINE, "cmd": command}, robot_id="unit"
             )
             self.assertIs(mission.initiator, expected)
+            self.assertEqual(mission.raw_initiator, source)
+            self.assertEqual(present(timeline.command).raw_initiator, source)
             self.assertIs(present(mission.command).initiator, expected)
             self.assertIs(present(timeline.command).initiator, expected)
         self.assertEqual(MissionInitiator.REMOTE_APP.value, "remote_app")

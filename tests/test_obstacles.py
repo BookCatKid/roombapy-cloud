@@ -7,6 +7,7 @@ import json
 import os
 import tarfile
 import unittest
+from datetime import UTC, datetime
 from typing import cast
 
 import httpx
@@ -17,8 +18,10 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from roombapy_cloud import (
     AppInfo,
     GigyaIdentity,
+    ObstacleApprovalStatus,
     ObstacleFileType,
     ObstacleImageMetadata,
+    ObstacleReviewStatus,
     RoombaCloudClient,
     RoombaCloudServiceError,
 )
@@ -209,8 +212,12 @@ class ObstacleParsing(unittest.TestCase):
         }
         metadata = parse_obstacle_image_metadata(_metadata(manifest))
         self.assertIsInstance(metadata, ObstacleImageMetadata)
-        self.assertEqual(metadata.creation_time, 1700000000)
-        self.assertEqual(metadata.approval_status, "approved")
+        self.assertEqual(
+            metadata.created_at, datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC)
+        )
+        self.assertIs(
+            metadata.approval_status, ObstacleApprovalStatus.APPROVED
+        )
         self.assertIsNone(metadata.manifest.error)
         self.assertEqual(metadata.manifest.schema_version, 1)
         first, second = metadata.images
@@ -242,8 +249,67 @@ class ObstacleParsing(unittest.TestCase):
         self.assertIs(files[2].file_type, ObstacleFileType.ML_BUNDLE)
         self.assertEqual(files[2].bundle_id, "bundle-1")
         self.assertEqual(files[3].association_id, "ANDROID-install")
-        self.assertEqual(files[4].file_type, "vendor_extra")
+        self.assertIs(files[4].file_type, ObstacleFileType.UNKNOWN)
+        self.assertEqual(files[4].raw_file_type, "vendor_extra")
         self.assertIsNone(files[4].image)
+
+    def test_review_window_and_approval_precedence(self) -> None:
+        # Classic SecureImageMetaData evaluates a seven-day window in microseconds.
+        before = datetime(2023, 11, 21, 22, 13, 19, 999999, tzinfo=UTC)
+        end = datetime(2023, 11, 21, 22, 13, 20, tzinfo=UTC)
+        manifest: dict[str, object] = {
+            "schema_version": 1,
+            "error": "SUCCESS",
+            "files": [
+                {
+                    "name": "one.bin",
+                    "type": "image",
+                    "image": _image_record("one", include_optionals=False),
+                }
+            ],
+        }
+        pending = parse_obstacle_image_metadata(
+            _metadata(manifest, approval_status="unapproved")
+        )
+        self.assertIs(
+            pending.approval_status, ObstacleApprovalStatus.UNAPPROVED
+        )
+        self.assertEqual(pending.review_expires_at, end)
+        self.assertIs(
+            pending.review_status_at(before),
+            ObstacleReviewStatus.READY_FOR_REVIEW,
+        )
+        self.assertIs(
+            pending.review_status_at(end), ObstacleReviewStatus.TIME_EXPIRED
+        )
+        for code, status in (
+            ("approved", ObstacleReviewStatus.COMPLETED),
+            ("error", ObstacleReviewStatus.ERROR),
+        ):
+            result = parse_obstacle_image_metadata(
+                _metadata(manifest, approval_status=code)
+            )
+            self.assertIs(result.review_status_at(end), status)
+
+    def test_review_distinguishes_no_images_from_upload_error(self) -> None:
+        created = datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC)
+        manifest: dict[str, object] = {"schema_version": 1, "files": []}
+        empty = parse_obstacle_image_metadata(
+            _metadata(manifest, approval_status=None)
+        )
+        self.assertIsNone(empty.approval_status)
+        self.assertIs(
+            empty.review_status_at(created), ObstacleReviewStatus.NO_IMAGES
+        )
+        manifest["error"] = "upload failed"
+        failed = parse_obstacle_image_metadata(
+            _metadata(manifest, approval_status="future")
+        )
+        self.assertIs(failed.approval_status, ObstacleApprovalStatus.UNKNOWN)
+        self.assertEqual(failed.raw_approval_status, "future")
+        self.assertIs(
+            failed.review_status_at(created), ObstacleReviewStatus.ERROR
+        )
 
     def test_metadata_image_timestamp_preserves_integer_precision(self):
         record = _image_record("image-1", include_optionals=False)
@@ -468,6 +534,9 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
             client = Gateway(http, app_id="ANDROID-install")
             metadata = await client.obstacle_image_metadata(robot, 12)
             self.assertEqual(metadata.images[0].image_id, "image-1")
+            self.assertIs(
+                metadata.review_status, ObstacleReviewStatus.COMPLETED
+            )
             url = await client.obstacle_image_url(robot, 12)
             self.assertEqual(url, "https://bundle.example/object?sig=abc")
             bundle = await client.obstacle_image_bundle(robot, 12)

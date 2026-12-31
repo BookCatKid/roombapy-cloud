@@ -32,6 +32,7 @@ from roombapy_cloud import (
     IntervalKind,
     MapVersion,
     MissionCycle,
+    MissionInitiator,
     MissionOutcome,
     MissionPhase,
     ObstacleAvoidance,
@@ -2578,6 +2579,8 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             self.first, dock_history=dock
         )
         (event,) = present(mission.evacuation_reports)
+        self.assertIs(event.initiator, MissionInitiator.LOCAL_APP)
+        self.assertEqual(event.raw_initiator, "localApp")
         self.assertEqual(event.dock_state, 364)
         self.assertEqual(present(mission.fault).number, 364)
         self.assertIs(mission.outcome, MissionOutcome.COMPLETED)

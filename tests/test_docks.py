@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import httpx
 
-from roombapy_cloud import MissionOutcome
+from roombapy_cloud import MissionInitiator, MissionOutcome
 from roombapy_cloud._cloud import Gateway
 from roombapy_cloud.account import parse_account_robots
 from roombapy_cloud.docks import (
@@ -128,10 +128,13 @@ class EvacuationHistory(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "robot ID"):
             parse_mission_history([record], dock_history=dock)
 
-    def test_reports_preserve_mission_scope_and_multiple_evacuations(self):
+    def test_reports_preserve_mission_scope_and_multiple_evacuations(
+        self,
+    ) -> None:
         first: EvacuationRecord = {
             **report(),
             "dockSku": "4816446",
+            "evacType": "rmtApp",
             "nMssn": 0,
         }
         second: EvacuationRecord = {
@@ -158,6 +161,9 @@ class EvacuationHistory(unittest.TestCase):
             robot_id="vacuum",
         )
         a, b = present(history.reports_for(mission))
+        self.assertIs(a.initiator, MissionInitiator.REMOTE_APP)
+        self.assertIs(b.initiator, MissionInitiator.UNKNOWN)
+        self.assertEqual(b.raw_initiator, "example")
         self.assertEqual(a.reported_at, datetime(2020, 1, 1, tzinfo=UTC))
         self.assertEqual((a.dock_sku, a.dock_part_number), ("4816446", None))
         self.assertFalse(a.full)

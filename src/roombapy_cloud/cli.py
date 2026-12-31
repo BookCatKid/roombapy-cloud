@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from ._cloud import MAX_HISTORY_REPORTS, HistoryLimit, history_limit
 from .account import AccountRobot, resolve_robot
 from .area_history import AreaHistory
-from .commands import AreaType
+from .commands import AreaType, MissionInitiator
 from .discovery import normalize_country
 from .docks import DockState
 from .estimates import TimeEstimate, estimates_by_area
@@ -532,8 +532,13 @@ async def _show_dock_history(
                 else str(state)
             )
             mission = _measurement(report.mission_number, "")
+            source = (
+                report.raw_initiator
+                if report.initiator is MissionInitiator.UNKNOWN
+                else report.initiator.value
+            )
             print(
-                f"  {report.reported_at.isoformat()}  {report.evacuation_type}  "
+                f"  {report.reported_at.isoformat()}  {source}  "
                 + f"{label}  Mission {mission}  Bin full {'yes' if report.full else 'no'}"
             )
 

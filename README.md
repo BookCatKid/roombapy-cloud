@@ -139,9 +139,11 @@ roombapy-cloud schedule --estimates
 roombapy-cloud dock-history --robot Downstairs
 roombapy-cloud notifications
 roombapy-cloud software
+roombapy-cloud state --json
+roombapy-cloud watch --json
 ```
 
-Use `--robot NAME` with per-robot commands to select one robot by its exact, unique name. Run `roombapy-cloud --help` for all options. The CLI reads data; write operations are available through the Python API.
+Use `--robot NAME` with per-robot commands to select one robot by its exact, unique name. The `watch` command streams state until interrupted; `--json` on `state` and `watch` emits one JSON object per line, with missing values represented as null. Run `roombapy-cloud --help` for all options. The CLI reads data; write operations are available through the Python API.
 
 ## Development and feedback
 

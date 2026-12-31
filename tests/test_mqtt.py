@@ -12,7 +12,7 @@ from calendar import Day
 from contextlib import aclosing, redirect_stdout
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, cast, override
+from typing import TYPE_CHECKING, TypedDict, cast, override
 from unittest.mock import patch
 
 import awscrt.mqtt as mqtt
@@ -82,6 +82,19 @@ if TYPE_CHECKING:
     from roombapy_cloud.estimates import TimeEstimateReport
     from roombapy_cloud.maps import MapRecord, Room
     from tests.publisher import ShadowPublication
+
+
+class StateOutput(TypedDict):
+    battery_percent: int | None
+    bin_full: bool | None
+    tank_level: int | None
+    source: str
+
+
+class StateLine(TypedDict):
+    name: str | None
+    state: StateOutput | None
+    error: str | None
 
 
 QOS = mqtt.QoS.AT_LEAST_ONCE
@@ -876,6 +889,17 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(available.coalesced, 0)
         self.assertEqual(self.shadow_reads, [base + "/get"])
         self.assertTrue(self.messages.empty())
+        output = io.StringIO()
+        with redirect_stdout(output):
+            await _show(self.client, "state", json_output=True)
+        failed, good = (
+            cast("StateLine", json.loads(line))
+            for line in output.getvalue().splitlines()
+        )
+        self.assertIsNone(failed["state"])
+        self.assertIsNotNone(failed["error"])
+        self.assertEqual(present(good["state"])["battery_percent"], 0)
+        self.assertIsNone(good["error"])
 
     async def test_account_watch_attribution_coalescing_and_shutdown(
         self,
@@ -3744,6 +3768,69 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
                 await _show(self.client, "schedule")
         self.assertEqual(output.getvalue().count("Schedule unavailable"), 2)
         self.assertEqual(output.getvalue().count("No scheduled cleanings"), 2)
+
+    async def test_cli_watch_streams_json_and_closes_on_cancellation(self):
+        written = asyncio.Event()
+
+        class Output(io.StringIO):
+            @override
+            def write(self, value: str) -> int:
+                count = super().write(value)
+                if value.endswith("\n"):
+                    written.set()
+                return count
+
+        self.reported = {"batPct": 0, "bin": {"present": True, "full": False}}
+        output = Output()
+        with redirect_stdout(output):
+            task = asyncio.create_task(
+                _show(
+                    self.client,
+                    "watch",
+                    robot_name="Downstairs",
+                    json_output=True,
+                )
+            )
+            try:
+                async with asyncio.timeout(8):
+                    _ = await written.wait()
+                    first = cast(
+                        "StateLine",
+                        json.loads(output.getvalue().splitlines()[0]),
+                    )
+                    self.assertEqual(first["name"], "Downstairs")
+                    self.assertEqual(
+                        present(first["state"])["battery_percent"], 0
+                    )
+                    self.assertIs(present(first["state"])["bin_full"], False)
+                    self.assertIsNone(present(first["state"])["tank_level"])
+                    self.assertEqual(
+                        present(first["state"])["source"], "snapshot"
+                    )
+                    written.clear()
+                    await self.publish_shadow_update(
+                        {"reported": {"batPct": 77}}, 2
+                    )
+                    _ = await written.wait()
+                    second = cast(
+                        "StateLine",
+                        json.loads(output.getvalue().splitlines()[1]),
+                    )
+                    self.assertEqual(
+                        present(second["state"])["battery_percent"], 77
+                    )
+                    self.assertEqual(
+                        present(second["state"])["source"], "patch"
+                    )
+            finally:
+                _ = task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+        self.assertFalse(self.client.connected)
+        self.assertEqual(
+            self.shadow_reads, ["test/iot/things/downstairs/shadow/get"]
+        )
+        self.assertTrue(self.messages.empty())
 
     async def test_cli_state_and_lifetime_preserve_zero_values(self):
         self.reported = {

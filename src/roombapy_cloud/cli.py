@@ -2,8 +2,11 @@
 
 import argparse
 import asyncio
+import json
+import sys
 from collections import Counter
 from collections.abc import Iterable
+from contextlib import aclosing
 from enum import Enum
 from getpass import getpass
 from typing import TYPE_CHECKING
@@ -17,7 +20,7 @@ from .docks import DockState
 from .estimates import TimeEstimate, estimates_by_area
 from .exceptions import AmbiguousTargetError, RoombaCloudError
 from .missions import IntervalKind, RoomVisit
-from .roomba import RoombaCloudClient
+from .roomba import RobotUpdate, RoombaCloudClient
 from .schedules import ScheduleEntry
 
 if TYPE_CHECKING:
@@ -507,6 +510,77 @@ async def _selected_robot(
         raise SystemExit(str(exc)) from None
 
 
+def _print_state(update: RobotUpdate, *, json_output: bool) -> None:
+    robot = update.robot
+    state = update.state
+    if json_output:
+        mission = None if state is None else state.mission
+        dock = None if state is None else state.dock
+        print(
+            json.dumps(
+                {
+                    "name": robot.name,
+                    "sku": robot.sku,
+                    "coalesced": update.coalesced,
+                    "error": str(update.error)
+                    if update.error is not None
+                    else None,
+                    "state": None
+                    if state is None
+                    else {
+                        "timestamp": state.timestamp.isoformat(),
+                        "source": state.source.value,
+                        "battery_percent": state.battery_percent,
+                        "bin_present": state.bin_present,
+                        "bin_full": state.bin_full,
+                        "tank_level": state.tank_level,
+                        "mission": None
+                        if mission is None
+                        else {
+                            "number": mission.number,
+                            "cycle": mission.cycle,
+                            "phase": mission.phase,
+                            "error_code": mission.error_code,
+                        },
+                        "dock": None
+                        if dock is None
+                        else {
+                            "known": dock.known,
+                            "state": dock.state,
+                            "error_code": dock.error_code,
+                            "tank_level": dock.tank_level,
+                            "grey_water_level": dock.grey_water_level,
+                            "refill_state": dock.refill_state,
+                            "pad_wash_state": dock.pad_wash_state,
+                            "pad_dry_state": dock.pad_dry_state,
+                        },
+                    },
+                }
+            ),
+            flush=True,
+        )
+        return
+    print(robot.name or "Unnamed robot", robot.sku)
+    if update.error is not None:
+        print("  Unavailable:", update.error, flush=True)
+        return
+    assert state is not None
+    print("  Battery", _measurement(state.battery_percent, "%"))
+    if state.mission and state.mission.phase:
+        print("  Phase", state.mission.phase)
+    if state.dock is not None:
+        commands = state.dock.supported_commands
+        print(
+            "  Dock commands ",
+            _choices(
+                None
+                if commands is None
+                else sorted(commands, key=lambda c: c.name)
+            ),
+        )
+    sys.stdout.flush()
+
+
 async def _show(
     client: RoombaCloudClient,
     command: str,
@@ -520,6 +594,7 @@ async def _show(
     team_history: str | None = None,
     alerts_only: bool = False,
     robot_name: str | None = None,
+    json_output: bool = False,
 ) -> None:
     async with client:
         if command == "teams":
@@ -551,11 +626,30 @@ async def _show(
             await _show_favorites(client, show_areas, show_estimates)
             return
 
+        if command == "watch":
+            if robot_name is None:
+                async with aclosing(client.watch_all()) as updates:
+                    async for update in updates:
+                        _print_state(update, json_output=json_output)
+            else:
+                robot = await _selected_robot(client, robot_name)
+                async with aclosing(client.watch(robot)) as states:
+                    async for state in states:
+                        _print_state(
+                            RobotUpdate(robot, state, None, 0),
+                            json_output=json_output,
+                        )
+            return
+
         robots = (
             await client.robots()
             if robot_name is None
             else [await _selected_robot(client, robot_name)]
         )
+        if command == "state":
+            for update in await client.states(robots):
+                _print_state(update, json_output=json_output)
+            return
         for robot in robots:
             print(robot.name or "Unnamed robot", robot.sku)
             if command == "capabilities":
@@ -578,21 +672,6 @@ async def _show(
                 await _show_upcoming(
                     client, robot, show_estimates, check_quiet_hours
                 )
-            elif command == "state":
-                state = await client.state(robot)
-                print("  Battery", _measurement(state.battery_percent, "%"))
-                if state.mission and state.mission.phase:
-                    print("  Phase", state.mission.phase)
-                if state.dock is not None:
-                    commands = state.dock.supported_commands
-                    print(
-                        "  Dock commands ",
-                        _choices(
-                            None
-                            if commands is None
-                            else sorted(commands, key=lambda c: c.name)
-                        ),
-                    )
             elif command == "software":
                 await _show_software(client, robot)
             elif command == "dock-history":
@@ -637,6 +716,7 @@ class _Arguments(argparse.Namespace):
         self.command: str
         self.country: str | None
         self.robot: str | None
+        self.json: bool
         self.limit: HistoryLimit | None
         self.area_summary: bool
         self.areas: bool
@@ -663,6 +743,7 @@ def main() -> None:
             "schedule",
             "upcoming",
             "state",
+            "watch",
             "software",
             "lifetime",
             "dock-history",
@@ -674,6 +755,11 @@ def main() -> None:
         "--robot",
         metavar="NAME",
         help="Inspect only the robot with this exact name",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Output state or watch results as JSON lines",
     )
     parser.add_argument(
         "--country",
@@ -726,6 +812,8 @@ def main() -> None:
         help="Read the latest gateway reports for each robot in a supported pair.",
     )
     args = parser.parse_args(namespace=_Arguments())
+    if args.json and args.command not in ("state", "watch"):
+        parser.error("--json requires state or watch")
     if args.robot is not None and args.command in ("favorites", "teams"):
         parser.error(
             "--robot requires a per-robot command; for team history use --history"
@@ -755,7 +843,11 @@ def main() -> None:
         args.limit = MAX_HISTORY_REPORTS
     elif args.command != "history" and args.history is None:
         parser.error("--limit requires history or teams --history")
-    email = input("Email: ").strip()
+    if args.json:
+        print("Email: ", file=sys.stderr, end="", flush=True)
+        email = input().strip()
+    else:
+        email = input("Email: ").strip()
     password = getpass("Password: ")
     if not email or not password:
         parser.error("Email and password are required")
@@ -774,8 +866,11 @@ def main() -> None:
                 team_history=args.history,
                 alerts_only=args.alerts,
                 robot_name=args.robot,
+                json_output=args.json,
             )
         )
+    except KeyboardInterrupt:
+        parser.exit(130)
     except RoombaCloudError as exc:
         parser.exit(1, f"{exc}\n")
 

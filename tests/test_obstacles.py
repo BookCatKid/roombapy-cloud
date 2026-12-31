@@ -215,13 +215,22 @@ class ObstacleParsing(unittest.TestCase):
         self.assertEqual(metadata.manifest.schema_version, 1)
         first, second = metadata.images
         self.assertEqual(first.image_id, "image-1")
+        self.assertEqual(first.event_id, "event-image-1")
+        self.assertEqual(first.timestamp_us, 1700000000000000)
+        self.assertEqual(first.pmap_id, "map-1")
+        self.assertEqual(first.event_type, "obstacle")
+        self.assertEqual(first.taxonomy_name, "furniture")
+        self.assertEqual(first.class_label, "chair")
+        self.assertEqual(first.width, 640)
+        self.assertEqual(first.height, 480)
+        self.assertEqual(second.image_id, "image-2")
         self.assertEqual(first.pose.x, 1.5)
         self.assertEqual(first.pose.y, 2.0)
         self.assertEqual(first.pose.theta, 0.25)
-        self.assertEqual(first.bounding_box.h, 100)
+        self.assertEqual(first.bounding_box.height, 100)
         self.assertEqual(first.bounding_box.x, 10)
         self.assertEqual(first.bounding_box.y, 20)
-        self.assertEqual(first.bounding_box.w, 80)
+        self.assertEqual(first.bounding_box.width, 80)
         self.assertEqual(first.confidence, 0.75)
         self.assertEqual(first.pmap_version_id, "version-1")
         self.assertEqual(first.region_id, "3")
@@ -235,6 +244,19 @@ class ObstacleParsing(unittest.TestCase):
         self.assertEqual(files[3].association_id, "ANDROID-install")
         self.assertEqual(files[4].file_type, "vendor_extra")
         self.assertIsNone(files[4].image)
+
+    def test_metadata_image_timestamp_preserves_integer_precision(self):
+        record = _image_record("image-1", include_optionals=False)
+        record["timestamp_us"] = "9007199254740993"
+        manifest: dict[str, object] = {
+            "schema_version": 1,
+            "files": [{"name": "one.bin", "type": "image", "image": record}],
+        }
+        metadata = parse_obstacle_image_metadata(_metadata(manifest))
+        self.assertEqual(metadata.images[0].timestamp_us, 9007199254740993)
+        record["timestamp_us"] = "not a timestamp"
+        with self.assertRaises(ValueError):
+            parse_obstacle_image_metadata(_metadata(manifest))
 
     def test_metadata_preserves_error_and_missing_approval(self):
         manifest: dict[str, object] = {
@@ -293,7 +315,34 @@ class ObstacleParsing(unittest.TestCase):
             ),
             (),
         )
+        with self.assertRaisesRegex(ValueError, "not present in the manifest"):
+            bundle.decrypt_images(
+                app_id="ANDROID-install",
+                private_key=private_key,
+                image_ids=["missing-image"],
+            )
         self.assertEqual(manifest["schema_version"], 1)
+
+    def test_metadata_repr_keeps_ids_position_and_time_out(self):
+        manifest: dict[str, object] = {
+            "schema_version": 1,
+            "files": [
+                {
+                    "name": "one.bin",
+                    "type": "image",
+                    "image": _image_record("image-1", include_optionals=True),
+                }
+            ],
+        }
+        metadata = parse_obstacle_image_metadata(_metadata(manifest))
+        text = repr(metadata)
+        for secret in (
+            "image-1",
+            "event-image-1",
+            "map-1",
+            "1700000000000000",
+        ):
+            self.assertNotIn(secret, text)
 
     def test_decrypt_empty_manifest_needs_no_key(self):
         empty = parse_obstacle_bundle(_empty_bundle())

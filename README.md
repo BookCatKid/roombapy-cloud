@@ -56,7 +56,7 @@ The `RoombaCloudClient` is the entry point for cloud operations. The examples be
 | Live updates | `watch()`, `watch_all()`, `watch_settings()`, `watch_schedule()` |
 | Cleaning history | `mission_history()`, `mission_detail()`, `household_history()`, `area_history()` |
 | Maps and estimates | `smart_maps()`, `map_geometry()`, `mission_map()`, `time_estimates()` |
-| Obstacle images | `obstacle_image_metadata()`, `obstacle_image_url()`, `obstacle_image_bundle()` |
+| Obstacle images | `obstacle_image_metadata()`, `obstacle_image_url()`, `obstacle_image_bundle()`, `obstacle_images()` |
 | Cleaning controls | `start()`, `pause()`, `resume()`, `stop()`, `dock()`, `clean_rooms()`, `clean_areas()` |
 | Planning | `schedule()`, `upcoming_cleanings()`, `favorites()`, `preview_selection()` |
 | Maintenance | `lifetime()`, `maintenance_parts()`, `maintenance_alerts()` |
@@ -128,7 +128,8 @@ Schedule times are local to the robot. The enabled flag is separate from the glo
 
 Obstacle images are opt-in private mission data. Reading metadata does not
 download image bytes, and the library does not write images to disk or send
-feedback.
+feedback. Image metadata exposes integer microsecond timestamps, positions,
+classification labels and bounding boxes with `x`, `y`, `width` and `height`.
 
 The caller owns the app installation ID, RSA private key and optional
 certificate. Keep them in your own secure storage; the library only keeps the
@@ -182,8 +183,10 @@ for image in bundle.decrypt_images(
 
 `metadata` lists the manifest and obstacle images without downloading bytes.
 `obstacle_image_bundle()` downloads and unpacks only the requested mission
-bundle. It validates the app-key association and SHA-256 hashes before
-returning decrypted images. The library does not send image review feedback.
+bundle. `obstacle_images()` and `bundle.decrypt_images()` validate the app-key
+association and SHA-256 hashes before returning decoded bytes; selecting an
+unknown `image_id` raises `ValueError`. The library does not send image review
+feedback.
 
 The robot must already be registered in the iRobot app. Classic reports that
 as `user_cert=True` on the robot; image methods refuse a robot without it

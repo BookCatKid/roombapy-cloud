@@ -35,7 +35,7 @@ class ObstacleFileType(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class ObstaclePose:
-    """Image position and heading, as reported in the image manifest."""
+    """Image position and heading in the map frame, in metres and radians."""
 
     x: float
     y: float
@@ -44,12 +44,12 @@ class ObstaclePose:
 
 @dataclass(frozen=True, slots=True)
 class ObstacleBoundingBox:
-    """Image-coordinate rectangle from the obstacle manifest."""
+    """Image rectangle in pixels, measured from the top-left corner."""
 
-    h: int
+    height: int
     x: int
     y: int
-    w: int
+    width: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,9 +58,9 @@ class ObstacleImage:
 
     event_id: str = field(repr=False)
     image_id: str = field(repr=False)
-    timestamp_us: str
+    timestamp_us: int = field(repr=False)
     pmap_id: str = field(repr=False)
-    pose: ObstaclePose
+    pose: ObstaclePose = field(repr=False)
     confidence: float
     event_type: str
     bounding_box: ObstacleBoundingBox
@@ -113,12 +113,13 @@ class ObstacleImageMetadata:
 
     @property
     def images(self) -> tuple[ObstacleImage, ...]:
+        """Image entries in manifest order, without downloading image data."""
         return self.manifest.images
 
 
 @dataclass(frozen=True, slots=True)
 class DecodedObstacleImage:
-    """One decrypted obstacle image and its manifest image ID."""
+    """One checksum-verified decrypted image and its manifest image ID."""
 
     image_id: str = field(repr=False)
     data: bytes = field(repr=False)
@@ -197,10 +198,10 @@ def _parse_bounding_box(
     record: Mapping[str, object],
 ) -> ObstacleBoundingBox:
     return ObstacleBoundingBox(
-        h=_integer(record["h"], "bounding box height"),
+        height=_integer(record["h"], "bounding box height"),
         x=_integer(record["x"], "bounding box x"),
         y=_integer(record["y"], "bounding box y"),
-        w=_integer(record["w"], "bounding box width"),
+        width=_integer(record["w"], "bounding box width"),
     )
 
 
@@ -212,7 +213,7 @@ def _parse_image(record: Mapping[str, object]) -> ObstacleImage:
     return ObstacleImage(
         event_id=_string(record["event_id"], "event ID"),
         image_id=_string(record["image_id"], "image ID"),
-        timestamp_us=_string(record["timestamp_us"], "image timestamp"),
+        timestamp_us=int(_string(record["timestamp_us"], "image timestamp")),
         pmap_id=_string(record["pmap_id"], "map ID"),
         pose=_parse_pose(_mapping(record["pose"], "pose")),
         confidence=_number(record["confidence"], "confidence"),
@@ -443,7 +444,9 @@ def _decrypt_dek_list(
             "Could not decrypt the obstacle image key"
         ) from exc
     if len(kek) != 32:
-        raise RoombaCloudServiceError("Invalid obstacle image key length")
+        raise RoombaCloudServiceError(
+            "Could not decrypt the obstacle image key"
+        )
     list_file = _edek_list_file(bundle)
     try:
         raw_list = cast(
@@ -519,6 +522,11 @@ def decrypt_obstacle_images(
     manifest_images = bundle.manifest.images
     if image_ids is not None:
         wanted = frozenset(image_ids)
+        known = {image.image_id for image in manifest_images}
+        if not wanted <= known:
+            raise ValueError(
+                "Requested obstacle image ID is not present in the manifest"
+            )
         manifest_images = tuple(
             image for image in manifest_images if image.image_id in wanted
         )

@@ -143,6 +143,16 @@ from .shadows import (
     StateSource,
     match_mission_history,
 )
+from .surveys import (
+    Survey,
+    SurveyAction,
+    SurveyActionKind,
+    SurveyAnswer,
+    SurveyAnswerKind,
+    SurveyQuestion,
+    SurveyQuestionKind,
+    SurveyReference,
+)
 from .teaming import (
     TeamingConfiguration,
     TeamingDetail,
@@ -271,6 +281,14 @@ __all__ = [
     "StaleSelectionError",
     "StateSource",
     "SuctionLevel",
+    "Survey",
+    "SurveyAction",
+    "SurveyActionKind",
+    "SurveyAnswer",
+    "SurveyAnswerKind",
+    "SurveyQuestion",
+    "SurveyQuestionKind",
+    "SurveyReference",
     "TeamingConfiguration",
     "TeamingDetail",
     "TeamingReport",

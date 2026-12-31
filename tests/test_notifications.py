@@ -6,7 +6,12 @@ from datetime import UTC, datetime, time
 
 import httpx
 
-from roombapy_cloud import NotificationAction
+from roombapy_cloud import (
+    NotificationAction,
+    SurveyActionKind,
+    SurveyAnswerKind,
+    SurveyQuestionKind,
+)
 from roombapy_cloud._cloud import Gateway
 from roombapy_cloud.account import parse_account_robots
 from roombapy_cloud.notifications import (
@@ -177,7 +182,7 @@ class Notifications(unittest.TestCase):
 
 
 class Surveys(unittest.IsolatedAsyncioTestCase):
-    async def test_read_survey_uses_event_and_survey_ids(self):
+    async def test_read_survey_uses_event_and_survey_ids(self) -> None:
         row = notification_event()
         row["event_id"] = "evt&1"
         row["event_details"]["details_content"]["responses"] = [
@@ -216,6 +221,8 @@ class Surveys(unittest.IsolatedAsyncioTestCase):
                                     "answer_type": "rating",
                                     "min_value": 0,
                                     "max_value": 10,
+                                    "min_value_text_id": "unlikely",
+                                    "max_value_text_id": "likely",
                                 }
                             ],
                         },
@@ -251,6 +258,13 @@ class Surveys(unittest.IsolatedAsyncioTestCase):
                 )
             survey = await cloud.survey(robot, first)
         rating, choice = survey.questions
+        self.assertIs(rating.kind, SurveyQuestionKind.NET_PROMOTER_SCORE)
+        self.assertIs(rating.answers[0].kind, SurveyAnswerKind.RATING)
+        self.assertEqual(rating.answers[0].minimum_text_id, "unlikely")
+        self.assertEqual(rating.answers[0].maximum_text_id, "likely")
+        self.assertIs(choice.kind, SurveyQuestionKind.SINGLE_CHOICE)
+        self.assertIs(choice.answers[0].kind, SurveyAnswerKind.TEXT)
+        self.assertEqual(choice.answers[0].actions, ())
         self.assertEqual(survey.reference, first)
         self.assertEqual(
             (rating.answers[0].minimum, rating.answers[0].maximum), (0, 10)
@@ -259,6 +273,91 @@ class Surveys(unittest.IsolatedAsyncioTestCase):
             [answer.value for answer in choice.answers], ["Yes", "No"]
         )
         self.assertNotIn("Rate the result", repr(survey))
+
+    async def test_answer_actions_preserve_nested_questions_and_links(
+        self,
+    ) -> None:
+        # Constructed from Classic SurveyActionPayload and SurveyQuestion.
+        link = "https://example.org/help"
+        hidden = {
+            "answer_id": "first",
+            "answer_type": "hidden",
+            "actions": [
+                {
+                    "action_type": "open_url_browser",
+                    "action_payload": {"url": link},
+                }
+            ],
+        }
+        follow_up = {
+            "question_id": "more",
+            "question_type": "image",
+            "value": "Which one?",
+            "title_id": "choose",
+            "subtitle_id": "details",
+            "image_id": "detail",
+            "answers": [hidden],
+        }
+        negative = {
+            "answer_id": "no",
+            "answer_type": "text",
+            "value": "Needs work",
+            "image_id": "thumb",
+            "actions": [
+                {
+                    "action_type": "show_question",
+                    "action_payload": {"questions": [follow_up]},
+                },
+                {
+                    "action_type": "open_url_web_view",
+                    "action_payload": {"url": link},
+                },
+            ],
+        }
+        question_data = {
+            "question_id": "result",
+            "question_type": "thumbs_up_down",
+            "value": "How did it go?",
+            "answers": [negative],
+        }
+        requests: list[str] = []
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            requests.append(f"{request.method} {request.url.path}")
+            return httpx.Response(
+                200, json={"survey_id": "one", "questions": [question_data]}
+            )
+
+        (robot,) = parse_account_robots(
+            {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
+        )
+        async with httpx.AsyncClient(
+            base_url="https://gateway.example",
+            transport=httpx.MockTransport(respond),
+        ) as http:
+            survey = await Gateway(http, app_id="demo").survey(
+                robot, SurveyReference("unit", "event", "one")
+            )
+        self.assertEqual(requests, ["GET /v1/insights/surveys/one"])
+        (root,) = survey.questions
+        self.assertIs(root.kind, SurveyQuestionKind.THUMBS_UP_DOWN)
+        (answer,) = root.answers
+        self.assertEqual(answer.image_id, "thumb")
+        branch, web = answer.actions
+        self.assertIs(branch.kind, SurveyActionKind.SHOW_QUESTION)
+        (question,) = branch.questions
+        self.assertIs(question.kind, SurveyQuestionKind.IMAGE)
+        self.assertEqual(question.title_id, "choose")
+        self.assertEqual(question.subtitle_id, "details")
+        self.assertEqual(question.image_id, "detail")
+        (hidden,) = question.answers
+        self.assertIs(hidden.kind, SurveyAnswerKind.HIDDEN)
+        (browser,) = hidden.actions
+        self.assertIs(browser.kind, SurveyActionKind.OPEN_BROWSER)
+        self.assertEqual(browser.url, link)
+        self.assertIs(web.kind, SurveyActionKind.OPEN_WEB_VIEW)
+        self.assertEqual(web.questions, ())
+        self.assertNotIn(link, repr(survey))
 
     def test_survey_response_cannot_switch_event_or_survey(self):
         reference = SurveyReference("unit", "event", "one")

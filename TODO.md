@@ -53,7 +53,7 @@
 
 - [ ] Trace account event retention, older pages, unread counts, edited events and dismissal. Verify `SetNotificationState`, `SetNotificationDelete` and `SetNotificationResponse` separately.
 - [ ] Associate notifications with the correct mission, fault, recommendation or survey. Check late and duplicate events after reconnect and preserve unknown structured content.
-- [ ] Trace survey response choices, branching, expiry and submission confirmation. Never submit feedback merely by reading a survey.
+- [ ] Verify survey expiry, answer submission and confirmation. Keep follow-up questions and links read-only until the caller explicitly acts.
 - [ ] Expose actionable fault context including readiness, fatality, robot versus dock origin, prior interruptions and localized help where supported. Preserve unknown numeric values for diagnosis.
 - [ ] Verify installed component versions, available software, progress, last success, failure and recovery. Distinguish a cloud update offer from an installed version. Treat update initiation as a separate high-impact operation.
 - [ ] Check hardware and registration changes across replacement, transfer, refurbishment and factory reset. Keep current and prior serial numbers private and distinct.

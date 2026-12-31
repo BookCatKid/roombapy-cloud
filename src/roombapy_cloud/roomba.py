@@ -1366,6 +1366,26 @@ class RoombaCloudClient(Gateway):
         controls, robot = await self._controls(robot)
         await controls.skip(robot)
 
+    @overload
+    async def start_favorite(
+        self,
+        robot: AccountRobot,
+        favorite: Favorite,
+        *,
+        smart_maps: Iterable[SmartMap] | None = None,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def start_favorite(
+        self,
+        robot: AccountRobot,
+        favorite: Favorite,
+        *,
+        smart_maps: Iterable[SmartMap] | None = None,
+        wait: float,
+    ) -> CurrentState | None: ...
+
     async def start_favorite(
         self,
         robot: AccountRobot,
@@ -1465,6 +1485,26 @@ class RoombaCloudClient(Gateway):
             prepared.areas,
             estimates,
         )
+
+    @overload
+    async def execute_selection(
+        self,
+        robot: AccountRobot,
+        selection: Cleaning | Favorite | ScheduledCleaning | PreparedCleaning,
+        *,
+        smart_maps: Iterable[SmartMap] | None = None,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def execute_selection(
+        self,
+        robot: AccountRobot,
+        selection: Cleaning | Favorite | PreparedCleaning,
+        *,
+        smart_maps: Iterable[SmartMap] | None = None,
+        wait: float | None,
+    ) -> CurrentState | None: ...
 
     async def execute_selection(
         self,
@@ -1574,6 +1614,28 @@ class RoombaCloudClient(Gateway):
             prepared.command, robot.robot_id, selection, estimates
         )
 
+    @overload
+    async def clean_rooms(
+        self,
+        robot: AccountRobot,
+        rooms: Sequence[Room],
+        *,
+        ordered: bool = False,
+        smart_maps: Iterable[SmartMap] | None = None,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def clean_rooms(
+        self,
+        robot: AccountRobot,
+        rooms: Sequence[Room],
+        *,
+        ordered: bool = False,
+        smart_maps: Iterable[SmartMap] | None = None,
+        wait: float,
+    ) -> CurrentState | None: ...
+
     async def clean_rooms(
         self,
         robot: AccountRobot,
@@ -1603,6 +1665,30 @@ class RoombaCloudClient(Gateway):
         return await self.execute_selection(
             robot, prepared, smart_maps=smart_maps, wait=wait
         )
+
+    @overload
+    async def clean_areas(
+        self,
+        robot: AccountRobot,
+        areas: Sequence[Room | Zone],
+        *,
+        ordered: bool = False,
+        preferences: CleaningPreferences | None = None,
+        smart_maps: Iterable[SmartMap] | None = None,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def clean_areas(
+        self,
+        robot: AccountRobot,
+        areas: Sequence[Room | Zone],
+        *,
+        ordered: bool = False,
+        preferences: CleaningPreferences | None = None,
+        smart_maps: Iterable[SmartMap] | None = None,
+        wait: float,
+    ) -> CurrentState | None: ...
 
     async def clean_areas(
         self,
@@ -1772,6 +1858,16 @@ class RoombaCloudClient(Gateway):
             robot, wait, partial(ControlClient.update_settings, **preferences)
         )
 
+    @overload
+    async def set_name(
+        self, robot: AccountRobot, name: str, *, wait: None = None
+    ) -> None: ...
+
+    @overload
+    async def set_name(
+        self, robot: AccountRobot, name: str, *, wait: float
+    ) -> RobotSettings | None: ...
+
     async def set_name(
         self, robot: AccountRobot, name: str, *, wait: float | None = None
     ) -> RobotSettings | None:
@@ -1783,6 +1879,24 @@ class RoombaCloudClient(Gateway):
         return await self._write_settings(
             robot, wait, partial(ControlClient.set_name, name=name)
         )
+
+    @overload
+    async def set_voice(
+        self,
+        robot: AccountRobot,
+        voice: RobotVoice,
+        *,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def set_voice(
+        self,
+        robot: AccountRobot,
+        voice: RobotVoice,
+        *,
+        wait: float,
+    ) -> RobotSettings | None: ...
 
     async def set_voice(
         self,
@@ -1796,6 +1910,24 @@ class RoombaCloudClient(Gateway):
             robot, wait, partial(ControlClient.set_voice, voice=voice)
         )
 
+    @overload
+    async def set_child_lock(
+        self,
+        robot: AccountRobot,
+        *,
+        enabled: bool,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def set_child_lock(
+        self,
+        robot: AccountRobot,
+        *,
+        enabled: bool,
+        wait: float,
+    ) -> RobotSettings | None: ...
+
     async def set_child_lock(
         self,
         robot: AccountRobot,
@@ -1803,9 +1935,30 @@ class RoombaCloudClient(Gateway):
         enabled: bool,
         wait: float | None = None,
     ) -> RobotSettings | None:
+        """Enable or disable the robot's physical button lock."""
         return await self._write_from_settings(
             robot, wait, partial(ControlClient.set_child_lock, enabled=enabled)
         )
+
+    @overload
+    async def set_readiness_precheck(
+        self,
+        robot: AccountRobot,
+        *,
+        enabled: bool | None = None,
+        lead_time: timedelta | None = None,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def set_readiness_precheck(
+        self,
+        robot: AccountRobot,
+        *,
+        enabled: bool | None = None,
+        lead_time: timedelta | None = None,
+        wait: float,
+    ) -> RobotSettings | None: ...
 
     async def set_readiness_precheck(
         self,
@@ -1830,6 +1983,24 @@ class RoombaCloudClient(Gateway):
             ),
         )
 
+    @overload
+    async def set_schedule_hold(
+        self,
+        robot: AccountRobot,
+        *,
+        on_hold: bool,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def set_schedule_hold(
+        self,
+        robot: AccountRobot,
+        *,
+        on_hold: bool,
+        wait: float,
+    ) -> RobotSettings | None: ...
+
     async def set_schedule_hold(
         self,
         robot: AccountRobot,
@@ -1837,11 +2008,30 @@ class RoombaCloudClient(Gateway):
         on_hold: bool,
         wait: float | None = None,
     ) -> RobotSettings | None:
+        """Suspend or restore scheduled starts without editing their entries."""
         return await self._write_from_settings(
             robot,
             wait,
             partial(ControlClient.set_schedule_hold, on_hold=on_hold),
         )
+
+    @overload
+    async def set_bin_detection(
+        self,
+        robot: AccountRobot,
+        detection: BinDetection,
+        *,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def set_bin_detection(
+        self,
+        robot: AccountRobot,
+        detection: BinDetection,
+        *,
+        wait: float,
+    ) -> RobotSettings | None: ...
 
     async def set_bin_detection(
         self,
@@ -1850,11 +2040,30 @@ class RoombaCloudClient(Gateway):
         *,
         wait: float | None = None,
     ) -> RobotSettings | None:
+        """Request the selected combo bin configuration."""
         return await self._write_from_settings(
             robot,
             wait,
             partial(ControlClient.set_bin_detection, detection=detection),
         )
+
+    @overload
+    async def set_light(
+        self,
+        robot: AccountRobot,
+        option: ChargingLightPattern,
+        *,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def set_light(
+        self,
+        robot: AccountRobot,
+        option: ChargingLightPattern,
+        *,
+        wait: float,
+    ) -> RobotSettings | None: ...
 
     async def set_light(
         self,
@@ -1863,9 +2072,28 @@ class RoombaCloudClient(Gateway):
         *,
         wait: float | None = None,
     ) -> RobotSettings | None:
+        """Select the charging light pattern."""
         return await self._write_from_settings(
             robot, wait, partial(ControlClient.set_light, option=option)
         )
+
+    @overload
+    async def set_pad_wetness(
+        self,
+        robot: AccountRobot,
+        level: PadWetness,
+        *,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def set_pad_wetness(
+        self,
+        robot: AccountRobot,
+        level: PadWetness,
+        *,
+        wait: float,
+    ) -> RobotSettings | None: ...
 
     async def set_pad_wetness(
         self,
@@ -1874,9 +2102,28 @@ class RoombaCloudClient(Gateway):
         *,
         wait: float | None = None,
     ) -> RobotSettings | None:
+        """Set wetness for the pad types in this robot's settings."""
         return await self._write_from_settings(
             robot, wait, partial(ControlClient.set_pad_wetness, level=level)
         )
+
+    @overload
+    async def set_pass_overlap(
+        self,
+        robot: AccountRobot,
+        overlap: PassOverlap,
+        *,
+        wait: None = None,
+    ) -> None: ...
+
+    @overload
+    async def set_pass_overlap(
+        self,
+        robot: AccountRobot,
+        overlap: PassOverlap,
+        *,
+        wait: float,
+    ) -> RobotSettings | None: ...
 
     async def set_pass_overlap(
         self,
@@ -1885,6 +2132,7 @@ class RoombaCloudClient(Gateway):
         *,
         wait: float | None = None,
     ) -> RobotSettings | None:
+        """Set the robot's cleaning pass overlap preset."""
         return await self._write_settings(
             robot,
             wait,

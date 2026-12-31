@@ -12,7 +12,7 @@ from calendar import Day
 from contextlib import aclosing, redirect_stdout
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict, cast, override
+from typing import TYPE_CHECKING, TypedDict, assert_type, cast, override
 from unittest.mock import patch
 
 import awscrt.mqtt as mqtt
@@ -27,6 +27,7 @@ from roombapy_cloud import (
     CleaningPasses,
     CleaningPreferences,
     Control,
+    CurrentState,
     DockControl,
     IntervalKind,
     MapVersion,
@@ -39,6 +40,7 @@ from roombapy_cloud import (
     ReasonCode,
     RobotOmission,
     RobotSchedule,
+    RobotSettings,
     RobotVoice,
     RoombaCloudAuthError,
     RoombaCloudClient,
@@ -4347,6 +4349,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             result = await self.client.execute_selection(
                 self.first, linked, smart_maps=iter([floor])
             )
+            assert_type(result, None)
             self.assertIsNone(result)
             _, update = await self.messages.get()
             self.assertEqual(update["state"], expected)
@@ -6147,7 +6150,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 (await self.client.settings(self.first)).name, "Kitchen"
             )
-            _ = await self.client.set_name(self.first, "Étoile")
+            assert_type(await self.client.set_name(self.first, "Étoile"), None)
             self.assertEqual(
                 await self.messages.get(),
                 (
@@ -6380,7 +6383,9 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             }
             await acknowledged.wait()
             await self.renew_with_named_shadows()
-            confirmed = present(await pending)
+            result = await pending
+            assert_type(result, CurrentState | None)
+            confirmed = present(result)
             self.assertIs(confirmed.source, StateSource.RESUBSCRIBED)
             self.assertEqual(present(confirmed.mission).number, 823)
             self.assertEqual(self.shadow_reads, [shared, named])
@@ -6684,7 +6689,9 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             await self.publish_shadow_update(
                 {"reported": {"childLock": True}}, 2
             )
-            settings = present(await task)
+            result = await task
+            assert_type(result, RobotSettings | None)
+            settings = present(result)
         self.assertEqual(settings.version, 2)
         self.assertIs(settings.child_lock, True)
         self.assertEqual(len(self.shadow_reads), 1)

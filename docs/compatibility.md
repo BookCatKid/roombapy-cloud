@@ -6,7 +6,7 @@ roombapy-cloud is for connected devices supported by iRobot Home (Classic). Devi
 
 | Device | Evidence | Still to verify |
 | --- | --- | --- |
-| Classic j7, firmware 24.29.3, US region | Account sign-in, mission history, persistent maps, geometry, settings and initial state snapshots, schedules, lifetime counters and maintenance reads | Spontaneous state updates, automatic cloud session renewal and physical outcomes of cloud commands |
+| Classic j7, firmware 24.29.3, US region | Account sign-in, mission history, persistent maps, geometry, settings and initial state snapshots, schedules, lifetime counters, maintenance reads, obstacle image metadata and encrypted bundle decryption | Spontaneous state updates, automatic cloud session renewal and physical outcomes of cloud commands |
 | Other Classic 600, 800, 900, e, i, s, j, Essential and Combo models | Offline test cases and selected family-level implementation evidence | Operation-by-operation physical testing |
 | Classic Braava mops, compatible docks and multi-robot households | Offline cases | Physical features, account routing and mixed robot operations |
 | Other account regions | Country selection is implemented | Real account sign-in and service availability |

@@ -74,6 +74,32 @@ async with aclosing(cloud.watch(robot)) as updates:
         print(state.battery_percent, state.mission)
 ```
 
+### Offline history summaries
+
+The summary retains unknown measurements and counts how many reports
+contributed to each total, without fetching any additional data.
+
+```python
+from zoneinfo import ZoneInfo
+
+from roombapy_cloud import MissionHistorySummary, summarize_missions_by_day
+
+missions = await cloud.mission_history(robot, limit=30)
+summary = MissionHistorySummary.from_missions(missions)
+print(summary.completed_count, summary.report_count)
+print(summary.area_sqft.total, summary.area_sqft.report_count)
+
+for day, totals in summarize_missions_by_day(
+    missions, timezone=ZoneInfo("America/Los_Angeles")
+).items():
+    print(day, totals.cleaning_minutes.total)
+```
+
+Whole reports are assigned to their local start day; an unknown start
+is grouped under `None`. Area and time totals include reported values
+from all outcomes, including interrupted runs. Use `area_history()`
+for per-room and per-zone summaries tied to exact map revisions.
+
 ### Maps and schedules
 
 Resolve names against the robot's maps rather than guessing between duplicate names. Reads are independent of changes to the robot.

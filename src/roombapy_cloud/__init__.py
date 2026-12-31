@@ -62,6 +62,10 @@ from .maps import (
     resolve_room,
     resolve_zone,
 )
+from .mission_history_summary import (
+    MissionHistorySummary,
+    summarize_missions_by_day,
+)
 from .mission_maps import (
     MissedArea,
     MissionMap,
@@ -152,6 +156,7 @@ __all__ = [
     "MapVersion",
     "MissedArea",
     "Mission",
+    "MissionHistorySummary",
     "MissionMap",
     "MissionMapAssociation",
     "MissionMapKind",
@@ -221,4 +226,5 @@ __all__ = [
     "resolve_room",
     "resolve_zone",
     "robot_actions",
+    "summarize_missions_by_day",
 ]

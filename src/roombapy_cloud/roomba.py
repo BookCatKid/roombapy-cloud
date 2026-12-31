@@ -515,6 +515,25 @@ class RoombaCloudClient(Gateway):
         shadows, robot = await self._shadows(robot)
         return await shadows.current_state(robot)
 
+    async def states(
+        self, robots: Iterable[AccountRobot] | None = None
+    ) -> tuple[RobotUpdate, ...]:
+        """Read one state per selected robot in account or supplied order.
+
+        Service failures are returned beside successful snapshots.
+        No watch stream is opened and coalesced is always zero.
+        """
+        selected = await self.robots() if robots is None else tuple(robots)
+        results: list[RobotUpdate] = []
+        for robot in selected:
+            try:
+                state = await self.state(robot)
+            except RoombaCloudError as exc:
+                results.append(RobotUpdate(robot, None, exc, 0))
+            else:
+                results.append(RobotUpdate(robot, state, None, 0))
+        return tuple(results)
+
     async def settings(self, robot: AccountRobot) -> RobotSettings:
         shadows, robot = await self._shadows(robot)
         return await shadows.settings(robot)

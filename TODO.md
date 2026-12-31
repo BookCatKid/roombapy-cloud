@@ -64,7 +64,6 @@
 - [ ] Compare estimates with observed durations for the same robot, revision, mode and options. Expose confidence, sample count and incomplete coverage instead of promising an exact finish time.
 - [ ] Offer opt-in map exports from typed geometry, including vector outlines, floor layers and mission overlays with explicit units, origin and transforms. Keep rendering dependencies optional and private annotations out by default.
 - [ ] Add portable JSON or CSV exports of normalized mission, area, lifetime and parts results. Define round trips for UTC times, local schedules, durations, unknown enum values and absent data.
-- [ ] Support read-only summaries for dashboards with independent per-robot failures. Avoid automatic polling, long-lived storage or background work after disconnect.
 - [ ] Consider explicit caching of immutable map revisions and static catalogs scoped by robot, language and region. Verify invalidation, concurrent callers, cancellation and bounded memory before introducing a cache.
 - [ ] Extend the CLI with consistent robot selection, structured output, event watching, dock history, household schedules, scores, notifications, software and read-only diagnostics. Keep passwords out of command arguments and logs.
 - [ ] Provide offline request previews for favorites, schedules, preferences and commands with scoped names and side effects. Keep execution separate and avoid printing private payloads.

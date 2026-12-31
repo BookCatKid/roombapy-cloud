@@ -52,7 +52,7 @@ The `RoombaCloudClient` is the entry point for cloud operations. The examples be
 | Feature | API |
 | --- | --- |
 | Account inventory | `robots()`, `inventory()`, `resolve_robot()` |
-| Robot state and settings | `state()`, `settings()`, `current_job()`, `available_actions()` |
+| Robot state and settings | `state()`, `states()`, `settings()`, `current_job()`, `available_actions()` |
 | Live updates | `watch()`, `watch_all()`, `watch_settings()`, `watch_schedule()` |
 | Cleaning history | `mission_history()`, `mission_detail()`, `household_history()`, `area_history()` |
 | Maps and estimates | `smart_maps()`, `map_geometry()`, `mission_map()`, `time_estimates()` |
@@ -63,6 +63,9 @@ The `RoombaCloudClient` is the entry point for cloud operations. The examples be
 Features depend on the robot's reported capabilities. For example, a model without persistent maps cannot clean named rooms, but history and ordinary cleaning control can still be available.
 
 ### Live state
+
+Use `await cloud.states()` for a one-time snapshot of all account robots.
+Each result has either a state or an individual service error, in account order.
 
 The async iterator yields a current snapshot followed by updates. Close it when you stop watching, even if the account client remains open.
 

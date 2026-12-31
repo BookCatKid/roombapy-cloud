@@ -818,6 +818,39 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((fresh.version, fresh.battery_percent), (3, 74))
             self.assertIs(fresh.source, StateSource.PATCH)
 
+    async def test_account_states_preserve_success_when_a_robot_is_unrouted(
+        self,
+    ) -> None:
+        self.response_overrides["/v2/login"] = {
+            **login_response(),
+            "connection_tokens": self.tokens,
+            "robots": {
+                "downstairs": {
+                    "sku": "i710020",
+                    "password": "dummy",
+                    "svcDeplId": "unavailable",
+                },
+                "upstairs": {
+                    "sku": "R980020",
+                    "password": "dummy",
+                    "svcDeplId": "demo",
+                },
+            },
+        }
+        first, second = await self.client.robots(refresh=True)
+        base = "test/iot/things/upstairs/shadow"
+        self.shadow_reports = {base + "/get": {"batPct": 0}}
+        unavailable, available = await self.client.states()
+        self.assertEqual(unavailable.robot, first)
+        self.assertIsNone(unavailable.state)
+        self.assertIsNotNone(unavailable.error)
+        self.assertEqual(available.robot, second)
+        self.assertEqual(present(available.state).battery_percent, 0)
+        self.assertIsNone(available.error)
+        self.assertEqual(available.coalesced, 0)
+        self.assertEqual(self.shadow_reads, [base + "/get"])
+        self.assertTrue(self.messages.empty())
+
     async def test_account_watch_attribution_coalescing_and_shutdown(
         self,
     ) -> None:

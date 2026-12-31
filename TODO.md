@@ -99,6 +99,5 @@
 - [ ] Establish the meaning of Classic navigation statistics and cleaning rates only if the original app, firmware or real reports establish their fields and units.
 - [ ] Resolve diagnostic disconnect reasons, update-time units and mop/travel status semantics before exposing named interpretations.
 - [ ] Confirm total dock evacuation time units and motor counter increment semantics with independent evidence.
-- [ ] Verify room-tag support on Wichita and San Marino models.
 - [ ] Evaluate remaining upstream local-transport feature candidates separately; document model/firmware boundaries before proposing changes.
 - [ ] Follow up on upstream typed commands with opt-in confirmation of fresh reported state (no automatic resend), then direct control helpers and remaining mission parameters.

@@ -48,6 +48,7 @@ from roombapy_cloud import (
     StateSource,
     SuctionLevel,
 )
+from roombapy_cloud._broker import Broker
 from roombapy_cloud.cli import _show
 from roombapy_cloud.commands import AreaType, CommandPayload, read_command
 from roombapy_cloud.docks import DockMode, DockState
@@ -6095,6 +6096,26 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
                 ObstacleAvoidance.OFF,
             )
 
+    def observe_publish_ack(self) -> asyncio.Event:
+        """Wait for publisher acknowledgement, not the subscriber's echo."""
+        acknowledged = asyncio.Event()
+        publish = Broker.publish
+
+        async def observed(
+            broker: Broker,
+            topic: str,
+            payload: bytes,
+            /,
+            *,
+            qos: int,
+            retain: bool,
+        ) -> None:
+            await publish(broker, topic, payload, qos=qos, retain=retain)
+            acknowledged.set()
+
+        self.enterContext(patch.object(Broker, "publish", observed))
+        return acknowledged
+
     async def renew_with_named_shadows(self) -> None:
         self.response_overrides["/v2/login"] = {
             **login_response(),
@@ -6128,6 +6149,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             preferences=CleaningPreferences(passes=CleaningPasses.DOUBLE),
         )
         prepared = await self.client.prepare_selection(self.first, cleaning)
+        acknowledged = self.observe_publish_ack()
         async with asyncio.timeout(8):
             pending = asyncio.create_task(
                 self.client.execute_selection(self.first, prepared, wait=5)
@@ -6147,6 +6169,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
                     "nMssn": 823,
                 }
             }
+            await acknowledged.wait()
             await self.renew_with_named_shadows()
             confirmed = present(await pending)
             self.assertIs(confirmed.source, StateSource.RESUBSCRIBED)
@@ -6398,6 +6421,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         shared = "test/iot/things/downstairs/shadow"
         named = shared + "/name/rw-settings"
         self.reported = {"binTypeDetect": 0}
+        acknowledged = self.observe_publish_ack()
         async with asyncio.timeout(8):
             pending = asyncio.create_task(
                 self.client.set_bin_detection(
@@ -6412,6 +6436,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             self.shadow_reports[named + "/get"] = {"binTypeDetect": 1}
+            await acknowledged.wait()
             await self.renew_with_named_shadows()
             confirmed = present(await pending)
             self.assertIs(

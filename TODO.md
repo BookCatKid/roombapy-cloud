@@ -23,6 +23,7 @@
 - [ ] Trace app-supported time zone, clock synchronization and regional settings. Keep system locale, account region, household zone and robot offset history independent.
 - [ ] Show reported settings, desired changes and pending confirmation separately. Verify rejected, normalized, partially applied and subsequently overridden values.
 - [ ] Resolve effective settings from robot defaults, mission options, per-area preferences and map policies. Retain explicit false and zero. Reject incompatible vacuum, mop, scrub, wetness, pass and suction combinations.
+- [ ] Establish display-light product support and camera-upload setting choices from app profiles or device reports before exposing named values.
 - [ ] Verify the distinction between user-visible device localization, privacy controls, map sharing and camera upload settings. Preserve missing and disabled states independently.
 
 ## Braava, Combo, docks and maintenance
@@ -98,7 +99,7 @@
 - [ ] Map Laredo, Hertz, Elektra and Eva app types to firmware evidence. Check whether Trident appears outside the SKU classifier.
 - [ ] Resolve Essential 2 family dispatch, x010020 Topaz versus Stingray, R111840 and the Wichita beta. Compare older app versions where current dispatch differs.
 - [ ] Revisit operating-mode statistics if new app or gateway evidence emerges.
-- [ ] Confirm total dock evacuation time units with independent evidence before exposing a converted duration.
+- [ ] Confirm total dock evacuation time units and motor counter increment semantics with independent evidence.
 - [ ] Verify room-tag support on Wichita and San Marino models.
 - [ ] Evaluate remaining upstream local-transport feature candidates separately; document model/firmware boundaries before proposing changes.
 - [ ] Follow up on upstream typed commands with opt-in confirmation of fresh reported state (no automatic resend), then direct control helpers and remaining mission parameters.

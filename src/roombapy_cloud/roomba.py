@@ -59,7 +59,7 @@ from .households import (
     parse_smart_clean_schedules,
 )
 from .jobs import CurrentJob
-from .lights import ChargingLightPattern, LightOption
+from .lights import ChargingLightPattern
 from .login import AppInfo, ClassicLogin, GigyaIdentity, password_identity
 from .maintenance import PartLife
 from .maps import Room, SmartMap, Zone
@@ -1682,7 +1682,7 @@ class RoombaCloudClient(Gateway):
     async def set_light(
         self,
         robot: AccountRobot,
-        option: LightOption | ChargingLightPattern,
+        option: ChargingLightPattern,
         *,
         wait: float | None = None,
     ) -> RobotSettings | None:

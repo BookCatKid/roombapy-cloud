@@ -449,6 +449,11 @@ class SmartMaps(unittest.TestCase):
                                 "region_type": "future",
                             },
                             {"id": "4", "name": "Other"},
+                            {
+                                "id": "5",
+                                "name": "Unknown room",
+                                "region_type": "unspecified",
+                            },
                         ],
                         "zones": [
                             {
@@ -480,8 +485,9 @@ class SmartMaps(unittest.TestCase):
         room_types = present(floor.room_types)
         self.assertIs(room_types["1"], RoomType.BEDROOM)
         self.assertIs(room_types["2"], RoomType.SUN_ROOM)
-        self.assertEqual(room_types["3"], "future")
+        self.assertIs(room_types["3"], RoomType.UNKNOWN)
         self.assertIsNone(room_types["4"])
+        self.assertIs(room_types["5"], RoomType.UNSPECIFIED)
         zone_details = present(floor.zone_details)
         self.assertIs(zone_details["1"].category, ZoneType.FURNITURE)
         self.assertIs(zone_details["1"].extent, ZoneExtent.UNSPECIFIED)

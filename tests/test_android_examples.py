@@ -61,11 +61,12 @@ from roombapy_cloud.geometry import (
     MapPose,
     parse_map_geometry,
 )
-from roombapy_cloud.lights import LightOption, LightSetting
+from roombapy_cloud.lights import ChargingLightPattern
 from roombapy_cloud.maps import (
     AreaObstacleAvoidance,
     MapEstimate,
     MapRecord,
+    RoomType,
     SmartMap,
     ZoneExtent,
     ZoneType,
@@ -212,21 +213,20 @@ def simulated_maps(apk: ZipFile, family: str) -> MapResponses:
 
 @unittest.skipUnless(APK.is_file(), "Classic Android APK unavailable")
 class AndroidExamples(unittest.TestCase):
-    def test_robot_country_and_upload_modes_across_families(self) -> None:
+    def test_robot_country_and_persistent_passes_across_families(self) -> None:
         with ZipFile(APK) as apk:
-            for family, country, images, no_passes in (
-                ("soho", "IN", None, None),
-                ("lewis", "US", None, False),
-                ("san_marino", "US", None, False),
-                ("ruby", "US", 1, False),
-                ("sapphire", "US", 1, False),
-                ("stingray", "US", 1, False),
-                ("topaz", "US", 1, False),
+            for family, country, no_passes in (
+                ("soho", "IN", None),
+                ("lewis", "US", False),
+                ("san_marino", "US", False),
+                ("ruby", "US", False),
+                ("sapphire", "US", False),
+                ("stingray", "US", False),
+                ("topaz", "US", False),
             ):
                 with self.subTest(family=family):
                     settings = parse_settings(simulated_shadow(apk, family))
                     self.assertEqual(settings.country_code, country)
-                    self.assertEqual(settings.image_upload_mode, images)
                     self.assertIs(
                         settings.persistent_passes_disabled, no_passes
                     )
@@ -2183,7 +2183,7 @@ class AndroidExamples(unittest.TestCase):
                     "san_marino",
                     2,
                     "2",
-                    "master_bedroom",
+                    RoomType.UNKNOWN,
                     ZoneExtent.UNSPECIFIED,
                 ),
                 (
@@ -3165,7 +3165,9 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                 f"$aws/things/unit/shadow/name/{route['namedShadow']}/update",
             )
 
-    async def test_light_routes_match_the_classic_command_table(self):
+    async def test_charging_light_route_matches_the_classic_command_table(
+        self,
+    ):
         with ZipFile(APK) as apk:
             config = cast(
                 "CommandConfig",
@@ -3185,36 +3187,29 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                 }
             }
         )
-        # Synthetic reported codes exercise both Android routes.
-        for command, kind, key in (
-            (
-                "SetChargingLightRightPattern",
-                LightSetting.CHARGING_RING,
-                "chrgLrPtrn",
-            ),
-            ("SetDisplayLight", LightSetting.DISPLAY, "dispLight"),
-        ):
-            route = routes[command]
-            assert "networkList" in route and "namedShadow" in route
-            self.assertIn("awsIot", route["networkList"])
-            assert "write" in route
-            self.assertTrue(route["write"])
-            settings = parse_settings(
-                {
-                    "timestamp": 1,
-                    "state": {"reported": {"chrgLrPtrn": 0, "dispLight": 0}},
-                },
-                robot_id="unit",
-            )
-            await controls.set_light(
-                device, settings, LightOption(kind, 1, robot_id="unit")
-            )
-            topic, payload = publisher.last.args
-            self.assertEqual(
-                topic,
-                f"$aws/things/unit/shadow/name/{route['namedShadow']}/update",
-            )
-            self.assertEqual(json.loads(payload)["state"]["desired"], {key: 1})
+        route = routes["SetChargingLightRightPattern"]
+        assert "networkList" in route and "namedShadow" in route
+        self.assertIn("awsIot", route["networkList"])
+        assert "write" in route
+        self.assertTrue(route["write"])
+        settings = parse_settings(
+            {
+                "timestamp": 1,
+                "state": {"reported": {"chrgLrPtrn": 0}},
+            },
+            robot_id="unit",
+        )
+        await controls.set_light(
+            device, settings, ChargingLightPattern.DOCKING_ONLY
+        )
+        topic, payload = publisher.last.args
+        self.assertEqual(
+            topic,
+            f"$aws/things/unit/shadow/name/{route['namedShadow']}/update",
+        )
+        self.assertEqual(
+            json.loads(payload)["state"]["desired"], {"chrgLrPtrn": 1}
+        )
 
     async def test_child_lock_from_android_reports_and_command_route(self):
         publisher = PublisherMock()

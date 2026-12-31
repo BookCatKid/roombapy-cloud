@@ -10,7 +10,6 @@ from zipfile import ZipFile
 from roombapy_cloud import ChargingLightPattern
 from roombapy_cloud.account import parse_account_robots
 from roombapy_cloud.controls import ControlClient
-from roombapy_cloud.lights import LightOption, LightSetting
 from roombapy_cloud.profiles import product_profile_for_sku
 from roombapy_cloud.shadows import (
     ReportedFields,
@@ -101,12 +100,6 @@ class ProductProfiles(unittest.TestCase):
         self.assertIsNone(first.charging_light_options)
         self.assertEqual(second.charging_light_options, ())
         self.assertTrue(present(second.product_profile).has_child_lock_setting)
-        with self.assertRaises(ValueError):
-            LightOption(
-                LightSetting.DISPLAY,
-                ChargingLightPattern.DOCKING_ONLY,
-                robot_id="a",
-            )
 
     @unittest.skipUnless(
         XAPK.is_file(), "Classic Android architecture split unavailable"

@@ -30,12 +30,6 @@ from roombapy_cloud.account import (
 )
 from roombapy_cloud.client import ShadowClient
 from roombapy_cloud.controls import ControlClient, RobotPreferences
-from roombapy_cloud.lights import (
-    LightOption,
-    LightPreferenceRecord,
-    LightSetting,
-    parse_light_options,
-)
 from roombapy_cloud.shadows import (
     PrecheckFields,
     ReportedFields,
@@ -561,107 +555,6 @@ class SettingsWrites(unittest.IsolatedAsyncioTestCase):
         snapshot["state"]["reported"]["suctionLevel"] = True
         self.assertRaises(TypeError, parse_settings, snapshot)
 
-    async def test_profile_light_codes_are_independent_of_option_index(self):
-        # Constructed profiles with nonsequential codes and a shared zero.
-        for name, setting, field, ns, suffix in (
-            (
-                "charge_lr_pattern",
-                LightSetting.CHARGING_RING,
-                "chrgLrPtrn",
-                1,
-                "/name/rw-settings",
-            ),
-            ("display_light", LightSetting.DISPLAY, "dispLight", 0, ""),
-        ):
-            with self.subTest(setting=setting):
-                options = parse_light_options(
-                    {"type": name, "format": "integer", "values": [7, 0, 3]},
-                    robot_id="unit",
-                )
-                self.assertEqual(
-                    [option.code for option in options], [7, 0, 3]
-                )
-                self.assertIs(options[0].setting, setting)
-                initial: ReportedFields = (
-                    {"chrgLrPtrn": 0}
-                    if setting is LightSetting.CHARGING_RING
-                    else {"dispLight": 0}
-                )
-                snapshot: ShadowSnapshot = {
-                    "timestamp": 1,
-                    "state": {"reported": initial},
-                }
-                settings = parse_settings(snapshot, robot_id="unit")
-                for option in options[:2]:
-                    await self.controls.set_light(
-                        robot(ns=ns), settings, option
-                    )
-                    update = self.published(suffix)
-                    self.assertEqual(
-                        update, {"state": {"desired": {field: option.code}}}
-                    )
-                    self.assertIs(type(update["state"]["desired"][field]), int)
-                    snapshot["state"]["reported"] = cast(
-                        "ReportedFields",
-                        cast("object", update["state"]["desired"]),
-                    )
-                    settings = parse_settings(snapshot, robot_id="unit")
-                    if setting is LightSetting.CHARGING_RING:
-                        self.assertEqual(
-                            settings.charging_light_pattern, option.code
-                        )
-                        self.assertIsNone(settings.display_light)
-                    else:
-                        self.assertEqual(settings.display_light, option.code)
-                        self.assertIsNone(settings.charging_light_pattern)
-
-    async def test_light_option_and_report_must_match_device_and_setting(self):
-        profile: LightPreferenceRecord = {
-            "type": "display_light",
-            "format": "integer",
-            "values": [1],
-        }
-        (option,) = parse_light_options(profile, robot_id="unit")
-        (foreign,) = parse_light_options(profile, robot_id="other")
-        cases: tuple[tuple[str, ReportedFields, LightOption], ...] = (
-            ("unit", {"chrgLrPtrn": 0}, option),
-            ("unit", {"dispLight": 0}, foreign),
-            ("other", {"dispLight": 0}, option),
-        )
-        for identity, reported, choice in cases:
-            settings = parse_settings(
-                {"timestamp": 1, "state": {"reported": reported}},
-                robot_id=identity,
-            )
-            with self.assertRaises(ValueError):
-                await self.controls.set_light(robot(), settings, choice)
-        self.publisher.publish.assert_not_awaited()
-
-    def test_light_profile_rejects_non_integer_choices(self):
-        profile: LightPreferenceRecord = {
-            "type": "charge_lr_pattern",
-            "format": "integer",
-            "values": [0],
-        }
-        for change in (
-            {"format": "bool"},
-            {"values": [True]},
-            {"values": ["1"]},
-            {"values": [2**31]},
-        ):
-            with self.assertRaises((TypeError, ValueError)):
-                parse_light_options(
-                    cast(
-                        "LightPreferenceRecord",
-                        cast("object", {**profile, **change}),
-                    ),
-                    robot_id="unit",
-                )
-        with self.assertRaises(TypeError):
-            parse_settings(
-                {"timestamp": 1, "state": {"reported": {"dispLight": True}}}
-            )
-
     async def test_map_switches_update_independently_of_maps_and_schedules(
         self,
     ):
@@ -1026,11 +919,11 @@ class SettingsWrites(unittest.IsolatedAsyncioTestCase):
         self.assertIs(settings.pause_on_full_bin, False)
         self.assertIs(settings.vacuum_power, VacuumPower.NORMAL)
 
-    def test_charging_light_pattern_preserves_unknown_codes(self):
+    def test_charging_light_pattern_distinguishes_unknown_and_available(self):
         settings = parse_settings(
             {"timestamp": 1, "state": {"reported": {"chrgLrPtrn": 73}}}
         )
-        self.assertEqual(settings.charging_light_pattern, 73)
+        self.assertIsNone(settings.charging_light_pattern)
         with self.assertRaises(TypeError):
             parse_settings(
                 {"timestamp": 1, "state": {"reported": {"chrgLrPtrn": False}}}

@@ -449,7 +449,11 @@ class EvacuationReport:
 
 @dataclass(frozen=True, slots=True)
 class DockLifetime:
-    """Lifetime counters for one dock. The unit of raw_total_evacuation_time is unverified."""
+    """Lifetime counters for one dock.
+
+    raw_total_evacuation_time has an unverified unit; motor_count is a
+    vendor-specific diagnostic counter with unverified increment semantics.
+    """
 
     dock_id: str = field(repr=False)
     dock_version: str

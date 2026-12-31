@@ -966,8 +966,7 @@ class BinDetection(IntEnum):
 class RobotSettings(_Snapshot):
     """Reported preferences. Missing switches have no inferred default.
 
-    country_code belongs to the robot. image_upload_mode is the Classic
-    integer setting, independent of whether a camera is available.
+    country_code belongs to the robot.
     """
 
     eco_charge: bool | None
@@ -987,8 +986,7 @@ class RobotSettings(_Snapshot):
     careful_drive: bool | None = None
     obstacle_avoidance: ObstacleAvoidance | int | None = None
     vacuum_power: VacuumPower | None = None
-    charging_light_pattern: ChargingLightPattern | int | None = None
-    display_light: int | None = None
+    charging_light_pattern: ChargingLightPattern | None = None
     suction_level: SuctionLevel | int | None = None
     map_upload_allowed: bool | None = None
     map_learning_allowed: bool | None = None
@@ -1005,7 +1003,6 @@ class RobotSettings(_Snapshot):
     name: str | None = field(default=None, repr=False)
     timezone_name: str | None = field(default=None, repr=False)
     country_code: str | None = field(default=None, repr=False)
-    image_upload_mode: int | None = None
     log_upload_allowed: bool | None = None
     persistent_passes_disabled: bool | None = None
     voice: RobotVoice | None = None
@@ -1075,9 +1072,8 @@ def parse_settings(
     reported = snapshot["state"]["reported"]
     if "childLock" in reported and type(reported["childLock"]) is not bool:
         raise TypeError("Expected a boolean child lock setting")
-    for key, value in reported.items():
-        if key in ("chrgLrPtrn", "dispLight") and type(value) is not int:
-            raise TypeError(f"Expected an integer light setting: {key}")
+    if "chrgLrPtrn" in reported and type(reported["chrgLrPtrn"]) is not int:
+        raise TypeError("Expected an integer charging light pattern")
     detection = reported.get("binTypeDetect")
     if "binTypeDetect" in reported:
         if type(detection) is not int:
@@ -1085,8 +1081,11 @@ def parse_settings(
         if detection in BinDetection:
             detection = BinDetection(detection)
     pattern = reported.get("chrgLrPtrn")
-    if pattern is not None and pattern in ChargingLightPattern:
-        pattern = ChargingLightPattern(pattern)
+    charging_pattern = (
+        ChargingLightPattern(pattern)
+        if pattern is not None and pattern in ChargingLightPattern
+        else None
+    )
     boost = numeric_flag(reported.get("carpetBoost"))
     high = numeric_flag(reported.get("vacHigh"))
     power = None
@@ -1114,7 +1113,6 @@ def parse_settings(
         name=reported.get("name"),
         timezone_name=reported.get("timezone"),
         country_code=reported.get("country"),
-        image_upload_mode=reported.get("imgUpload"),
         log_upload_allowed=numeric_flag(reported.get("logUpload")),
         persistent_passes_disabled=numeric_flag(reported.get("noPP")),
         version=snapshot.get("version"),
@@ -1137,8 +1135,7 @@ def parse_settings(
         )
         if "rankOverlap" in reported
         else None,
-        charging_light_pattern=pattern,
-        display_light=reported.get("dispLight"),
+        charging_light_pattern=charging_pattern,
         suction_level=read_suction_level(reported),
         map_upload_allowed=numeric_flag(reported.get("mapUploadAllowed")),
         map_learning_allowed=numeric_flag(reported.get("pmapLearningAllowed")),

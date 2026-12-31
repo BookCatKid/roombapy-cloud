@@ -583,14 +583,14 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         ):
             settings = await anext(stream)
             self.assertEqual(settings.country_code, "US")
-            self.assertEqual(settings.image_upload_mode, 1)
             self.assertIs(settings.persistent_passes_disabled, False)
             self.assertIs(settings.log_upload_allowed, False)
             self.assertIs(settings.map_upload_allowed, True)
-            await self.publish_shadow_update({"reported": {"imgUpload": 0}}, 2)
+            await self.publish_shadow_update(
+                {"reported": {"imgUpload": 0, "mapUploadAllowed": False}}, 2
+            )
             changed = await anext(stream)
-            self.assertEqual(changed.image_upload_mode, 0)
-            self.assertIs(changed.map_upload_allowed, True)
+            self.assertIs(changed.map_upload_allowed, False)
             self.assertIs(changed.log_upload_allowed, False)
             self.assertTrue(self.messages.empty())
 

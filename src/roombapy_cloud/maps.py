@@ -116,6 +116,7 @@ class RoomType(StrEnum):
     OUTSIDE = "outside"
     CUSTOM = "custom"
     UNSPECIFIED = "unspecified"
+    UNKNOWN = "unknown"
 
 
 class ZoneType(StrEnum):
@@ -199,7 +200,7 @@ class SmartMap:
     name: str | None = None
     requested_robot_id: str | None = field(default=None, repr=False)
     user_map_version_id: str | None = field(default=None, repr=False)
-    room_types: Mapping[str, RoomType | str | None] | None = None
+    room_types: Mapping[str, RoomType | None] | None = None
     room_policies: Mapping[str, AreaPolicy] | None = None
     zone_policies: Mapping[str, AreaPolicy] | None = None
     zone_details: Mapping[str, ZoneDetails] | None = None
@@ -636,13 +637,11 @@ def _area_policies(
     return MappingProxyType(result)
 
 
-def _room_type(room: MapRoomRecord) -> RoomType | str | None:
+def _room_type(room: MapRoomRecord) -> RoomType | None:
     category = room.get("region_type")
-    return (
-        RoomType(category)
-        if category is not None and category in RoomType
-        else category
-    )
+    if category is None:
+        return None
+    return RoomType(category) if category in RoomType else RoomType.UNKNOWN
 
 
 def read_zone_extent(zone: ZoneFeatures) -> ZoneExtent | str | None:

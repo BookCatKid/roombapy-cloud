@@ -28,7 +28,7 @@ from .commands import (
 from .docks import DockControl
 from .exceptions import RoombaCloudConnectionError
 from .favorites import Favorite, prepare_favorite
-from .lights import ChargingLightPattern, LightOption, LightSetting
+from .lights import ChargingLightPattern
 from .maps import SmartMap
 from .missions import (
     MissionTimeline,
@@ -301,52 +301,22 @@ class ControlClient:
         self,
         robot: AccountRobot,
         settings: RobotSettings,
-        option: LightOption | ChargingLightPattern,
+        option: ChargingLightPattern,
     ) -> SettingsMatch:
-        """Request a charging ring or display option for the reporting robot.
-
-        Choose from robot.charging_light_options or supply a device-specific
-        LightOption. Read settings again to confirm the change.
-        """
-        if isinstance(option, ChargingLightPattern):
-            choices = robot.charging_light_options
-            if choices is None or option not in choices:
-                raise ValueError(
-                    "Charging light pattern unavailable in the robot profile"
-                )
-            option = LightOption(
-                LightSetting.CHARGING_RING, option, robot_id=robot.robot_id
-            )
-        if (
-            settings.robot_id != robot.robot_id
-            or option.robot_id != robot.robot_id
-        ):
+        """Request a pattern from the selected robot's charging light options."""
+        if settings.robot_id != robot.robot_id:
+            raise ValueError("Settings must belong to the selected robot")
+        choices = robot.charging_light_options
+        if choices is None or option not in choices:
             raise ValueError(
-                "Settings and light option must belong to the selected robot"
+                "Charging light pattern unavailable in the robot profile"
             )
-        desired: SettingsFields[bool]
-        if option.setting is LightSetting.CHARGING_RING:
-            if settings.charging_light_pattern is None:
-                raise ValueError(
-                    "Robot has not reported a charging light pattern"
-                )
-            desired = {"chrgLrPtrn": option.code}
-            code = option.code
-
-            def matches(snapshot: RobotSettings) -> bool:
-                return snapshot.charging_light_pattern == code
-
-        else:
-            if settings.display_light is None:
-                raise ValueError("Robot has not reported a display light")
-            desired = {"dispLight": option.code}
-            code = option.code
-
-            def matches(snapshot: RobotSettings) -> bool:
-                return snapshot.display_light == code
-
-        await self._update_shadow(robot, "rw-settings", desired)
-        return matches
+        if settings.charging_light_pattern is None:
+            raise ValueError("Robot has not reported a charging light pattern")
+        await self._update_shadow(
+            robot, "rw-settings", {"chrgLrPtrn": option.value}
+        )
+        return lambda snapshot: snapshot.charging_light_pattern == option
 
     async def set_bin_detection(
         self,

@@ -19,12 +19,14 @@ from .discovery import normalize_country
 from .docks import DockState
 from .estimates import TimeEstimate, estimates_by_area
 from .exceptions import AmbiguousTargetError, RoombaCloudError
+from .households import DoNotDisturbSchedule
 from .missions import IntervalKind, RoomVisit
 from .roomba import RobotUpdate, RoombaCloudClient
 from .schedules import ScheduleEntry
+from .scores import CleanScoreError
 
 if TYPE_CHECKING:
-    from .maps import MapVersion
+    from .maps import MapVersion, SmartMap
     from .missions import Mission
     from .team_status import TeamRun, TeamSnapshot
 
@@ -167,6 +169,96 @@ async def _show_schedule(
         switch = "enabled" if entry.enabled else "disabled"
         line = f"  {days}  {stamp}  {frequency}  {switch}"
         _print_cleaning(line, entry, estimates)
+
+
+async def _show_household_schedules(
+    client: RoombaCloudClient, *, quiet_hours: bool
+) -> None:
+    robots = {robot.robot_id: robot for robot in await client.robots()}
+    homes = await client.households()
+    if not homes:
+        print("No households")
+        return
+    favorites = () if quiet_hours else await client.favorites()
+    for home in homes:
+        print(home.name or "Unnamed household")
+        entries = (
+            await client.do_not_disturb_schedules(home)
+            if quiet_hours
+            else await client.smart_clean_schedules(home, favorites=favorites)
+        )
+        if not entries:
+            print("  No schedules")
+        for entry in entries:
+            robot = robots.get(entry.robot_id)
+            robot_name = robot.name if robot is not None else None
+            days = ", ".join(day.name.title() for day in sorted(entry.days))
+            start = entry.local_time.isoformat(timespec="minutes")
+            frequency = "weekly" if entry.repeats_weekly else "once"
+            switch = "enabled" if entry.enabled else "disabled"
+            name: str | None
+            if isinstance(entry, DoNotDisturbSchedule):
+                end = entry.end_time.isoformat(timespec="minutes")
+                detail = f"{start}-{end}"
+                name = entry.name
+            else:
+                name = entry.name or (
+                    entry.favorite.name if entry.favorite is not None else None
+                )
+                detail = start
+                if entry.timebox_minutes is not None:
+                    detail += f" ({entry.timebox_minutes} min)"
+            print(
+                f"  {robot_name or 'Unknown robot'}",
+                name or "Unnamed schedule",
+                days,
+                detail,
+                frequency,
+                switch,
+                sep=" · ",
+            )
+
+
+async def _show_clean_scores(
+    client: RoombaCloudClient, robots: Iterable[AccountRobot]
+) -> None:
+    maps: list[SmartMap] = []
+    for robot in robots:
+        if robot.capabilities.supports_persistent_maps is True:
+            maps.extend(await client.smart_maps(robot))
+    if not maps:
+        print("No maps available for scores")
+        return
+    scores = await client.clean_scores(maps)
+    for result in scores.maps:
+        if isinstance(result, CleanScoreError):
+            print("  Map score unavailable:", result.code)
+            continue
+        names = {
+            floor.name
+            for floor in maps
+            if floor.version == result.version
+            and floor.user_map_version_id == result.user_map_version_id
+        }
+        name = names.pop() if len(names) == 1 else None
+        print(name or "Unnamed map revision")
+        for room in result.rooms:
+            score = "unknown" if room.score is None else f"{room.score:g}"
+            print(
+                f"  {room.name or 'Unnamed room'}",
+                score,
+                room.updated_at.isoformat(),
+                sep=" · ",
+            )
+    returned = {
+        result.map_id
+        if isinstance(result, CleanScoreError)
+        else result.version.map_id
+        for result in scores.maps
+    }
+    for map_id in dict.fromkeys(floor.version.map_id for floor in maps):
+        if map_id not in returned:
+            print("  Map score not reported")
 
 
 async def _show_upcoming(
@@ -626,6 +718,12 @@ async def _show(
             await _show_favorites(client, show_areas, show_estimates)
             return
 
+        if command in ("quiet-hours", "smart-clean-schedules"):
+            await _show_household_schedules(
+                client, quiet_hours=command == "quiet-hours"
+            )
+            return
+
         if command == "watch":
             if robot_name is None:
                 async with aclosing(client.watch_all()) as updates:
@@ -646,6 +744,9 @@ async def _show(
             if robot_name is None
             else [await _selected_robot(client, robot_name)]
         )
+        if command == "clean-scores":
+            await _show_clean_scores(client, robots)
+            return
         if command == "state":
             for update in await client.states(robots):
                 _print_state(update, json_output=json_output)
@@ -741,6 +842,9 @@ def main() -> None:
             "maps",
             "favorites",
             "schedule",
+            "quiet-hours",
+            "smart-clean-schedules",
+            "clean-scores",
             "upcoming",
             "state",
             "watch",
@@ -814,7 +918,12 @@ def main() -> None:
     args = parser.parse_args(namespace=_Arguments())
     if args.json and args.command not in ("state", "watch"):
         parser.error("--json requires state or watch")
-    if args.robot is not None and args.command in ("favorites", "teams"):
+    if args.robot is not None and args.command in (
+        "favorites",
+        "teams",
+        "quiet-hours",
+        "smart-clean-schedules",
+    ):
         parser.error(
             "--robot requires a per-robot command; for team history use --history"
         )

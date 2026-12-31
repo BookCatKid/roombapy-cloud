@@ -130,12 +130,111 @@ class CommandLine(unittest.TestCase):
             ]
         }
         responses["/v1/robots/upstairs/timeline"] = {"events": []}
+        responses["/v1/user/households"] = [
+            {
+                "household_id": "private-home",
+                "household_name": "House",
+                "household_robots": [{"robot_id": "downstairs"}],
+            },
+            {
+                "household_id": "private-empty",
+                "household_name": "Other house",
+                "household_robots": [],
+            },
+        ]
+        responses["/v1/households/private-home/settings/schedule"] = {
+            "household_schedules": [
+                {
+                    "household_schedule_id": "private-quiet",
+                    "schedules": [
+                        {
+                            "schedule_id": "private-row",
+                            "options": {
+                                "robot_id": "downstairs",
+                                "name": "Night",
+                                "enabled": True,
+                                "frequency": "WEEKLY",
+                                "start": {"day": [5], "hour": 22, "min": 30},
+                                "end": {"day": [6], "hour": 7, "min": 0},
+                                "commands": [
+                                    {"command": {"command": "start_dnd"}},
+                                    {"command": {"command": "pause"}},
+                                    {"command": {"command": "dock"}},
+                                ],
+                                "end_commands": [
+                                    {"command": {"command": "stop_dnd"}}
+                                ],
+                            },
+                        }
+                    ],
+                },
+                {
+                    "household_schedule_id": "private-clean",
+                    "schedules": [
+                        {
+                            "schedule_id": "private-clean-row",
+                            "options": {
+                                "robot_id": "downstairs",
+                                "enabled": False,
+                                "frequency": "ONCE",
+                                "start": {"day": [0], "hour": 0, "min": 0},
+                                "commands": [{"favorite_id": "private-key"}],
+                            },
+                        }
+                    ],
+                },
+            ]
+        }
+        responses["/v1/households/private-empty/settings/schedule"] = {
+            "household_schedules": []
+        }
+        if command == "clean-scores":
+            responses["/v1/downstairs/pmaps"] = [
+                {
+                    "pmap_id": "floor",
+                    "active_pmapv_id": "revision",
+                    "user_pmapv_id": "edited",
+                    "active_pmapv_details": {
+                        "map_header": {"name": "Ground floor"},
+                        "regions": [{"id": "3", "name": "Kitchen"}],
+                    },
+                },
+                {
+                    "pmap_id": "private-missing",
+                    "active_pmapv_id": "revision",
+                },
+            ]
+            responses["/v1/pmaps/clean-score"] = {
+                "clean_scores": [
+                    {
+                        "pmap_id": "floor",
+                        "active_pmapv_id": "revision",
+                        "user_pmapv_id": "edited",
+                        "smart_clean_id": "private-recommendation",
+                        "regions": [
+                            {
+                                "region_id": "3",
+                                "clean_score": 0,
+                                "updated_ts": 0,
+                                "last_updated_by": "private-robot",
+                            },
+                            {
+                                "region_id": "unknown",
+                                "clean_score": -1,
+                                "updated_ts": 0,
+                                "last_updated_by": "private-robot",
+                            },
+                        ],
+                    }
+                ],
+                "clean_score_ranges": [0.4, 0.7],
+            }
         self.queries = []
         paths: list[str] = []
 
         def respond(request: httpx.Request) -> httpx.Response:
             paths.append(request.url.path)
-            if request.url.path.endswith("/missionhistory"):
+            if request.url.path.endswith(("/missionhistory", "/clean-score")):
                 self.queries.append(request.url.params)
             return httpx.Response(200, json=responses[request.url.path])
 
@@ -170,6 +269,43 @@ class CommandLine(unittest.TestCase):
         self.assertNotIn("Upstairs", result)
         self.assertIn("/v1/downstairs/missionhistory", paths)
         self.assertNotIn("/v1/upstairs/missionhistory", paths)
+
+    def test_quiet_hours_and_smart_clean_schedules_use_household_scope(self):
+        paths, quiet = self.run_command("quiet-hours")
+        self.assertIn(
+            "Downstairs · Night · Friday · 22:30-07:00 · weekly · enabled",
+            quiet,
+        )
+        self.assertNotIn("Morning", quiet)
+        self.assertIn("Other house\n  No schedules", quiet)
+        self.assertEqual(
+            paths.count("/v1/households/private-home/settings/schedule"), 1
+        )
+        paths, smart = self.run_command("smart-clean-schedules")
+        self.assertIn(
+            "Downstairs · Morning · Sunday · 00:00 · once · disabled", smart
+        )
+        self.assertNotIn("Night", smart)
+        self.assertIn("Other house\n  No schedules", smart)
+        self.assertEqual(paths.count("/v1/user/favorites"), 1)
+        self.assertEqual(
+            paths.count("/v1/households/private-home/settings/schedule"), 1
+        )
+
+    def test_scores_use_exact_map_revision_and_preserve_unknown_and_zero(self):
+        paths, result = self.run_command(
+            "clean-scores", "--robot", "Downstairs"
+        )
+        self.assertIn("Ground floor", result)
+        self.assertIn("Kitchen · 0 · 1970-01-01T00:00:00+00:00", result)
+        self.assertIn("Unnamed room · unknown", result)
+        self.assertIn("Map score not reported", result)
+        self.assertEqual(paths.count("/v1/pmaps/clean-score"), 1)
+        self.assertEqual(
+            self.queries,
+            [httpx.QueryParams({"pmap_id": "floor,private-missing"})],
+        )
+        self.assertNotIn("/v1/upstairs/pmaps", paths)
 
     def test_teams_list_confirmed_roles_without_device_requests(self):
         robots = {

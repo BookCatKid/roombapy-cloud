@@ -136,6 +136,9 @@ roombapy-cloud robots
 roombapy-cloud history --robot Downstairs --limit 5 --areas
 roombapy-cloud maps
 roombapy-cloud schedule --estimates
+roombapy-cloud quiet-hours
+roombapy-cloud smart-clean-schedules
+roombapy-cloud clean-scores --robot Downstairs
 roombapy-cloud dock-history --robot Downstairs
 roombapy-cloud notifications
 roombapy-cloud software

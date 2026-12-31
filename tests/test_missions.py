@@ -39,6 +39,7 @@ from roombapy_cloud.missions import (
     PolygonTarget,
     TimelineErrorType,
     TimelineEventFields,
+    TimelineMarker,
     TimelineReport,
     TravelDestination,
     TravelDetails,
@@ -1004,6 +1005,8 @@ class MissionHistory(unittest.TestCase):
             )
         (current,) = present(live.current_events)
         (future,) = present(live.future_events)
+        self.assertIs(current.kind, TimelineMarker.POLYGON)
+        self.assertIs(future.kind, TimelineMarker.WAYPOINT)
         self.assertEqual(current.target, expected_polygon)
         self.assertEqual(future.target, expected_waypoint)
 
@@ -1132,6 +1135,7 @@ class MissionHistory(unittest.TestCase):
         )
         self.assertEqual(present(active.active_command).name, "start")
         (marker,) = present(active.current_events)
+        self.assertIs(marker.kind, TimelineMarker.START)
         self.assertEqual(
             marker.started_at, datetime.fromtimestamp(1643362180, UTC)
         )

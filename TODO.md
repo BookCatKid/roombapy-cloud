@@ -12,6 +12,7 @@
 - [ ] Check cloud availability of `GetRobotPositionCommand,Get`. Associate positions with localization confidence, map, revision and timestamp. Reuse roombapy for supported local positioning.
 - [ ] Test geometry across floor transitions, overlapping rooms, boundaries, invalid rings, multi-polygons, missing layers and rotated frames. Expose distances or physical areas only after verifying units.
 - [ ] Investigate Series 900 Wi-Fi heat maps, coverage grids and mission path samples. Keep signal quality, cleaned area and inferred travel separate.
+- [ ] Resolve obstacle event types and class labels. Check how Classic distinguishes partially reviewed images and superseded missions.
 - [ ] Trace obstacle image approval and feedback through `ApproveMissionImages`. Keep private imagery opt-in, separate reads from feedback and avoid incidental storage or logging.
 
 ## Mission controls and preferences
@@ -42,10 +43,11 @@
 ## Households, teaming and Smart Clean
 
 - [ ] Resolve household membership, robot roles and assignments when one account spans several homes. Scope recommendations, scores and quiet periods to the correct home.
-- [ ] Verify creating and editing recurring vacuum-then-mop actions and area triggers. Check primary failures, secondary readiness, cancellations and cross-deployment routing.
+- [ ] Verify the mop-specific command for recurring vacuum-then-mop actions and area triggers separately from vacuum fan settings. Check primary failures, secondary readiness, cancellations and cross-deployment routing.
 - [ ] Track a team from registration through primary cleaning, handoff, secondary cleaning and final report. Handle mismatched team IDs, expired events, a missing partner and independent reconnects.
 - [ ] Reconcile partially completed team schedule changes. Show what registration, schedule linking or removal actually succeeded before offering explicit recovery steps.
 - [ ] Trace Smart Clean recommendation expiry, ranking, rejected areas, user edits and feedback. Check whether the app permits modifying or saving a recommendation as a regular favorite.
+- [ ] Identify who updated Smart Clean favorites and room scores. Verify how favorite order affects single and paired jobs.
 - [ ] Verify score freshness, room associations and errors on each map. Keep unavailable scores distinct from clean rooms and retain robot-specific differences on shared floors.
 - [ ] Resolve Smart Clean and quiet-hour schedule collisions with normal and recurring team jobs. Inspect group membership and one-time dates before allowing scoped changes.
 
@@ -97,6 +99,7 @@
 - [ ] Continue Classic MQTT and cloud compatibility research by family when features or discrepancies arise; compare the relevant behavior with the active app.
 - [ ] Revisit operating-mode statistics if new app or gateway evidence emerges.
 - [ ] Establish the meaning of Classic navigation statistics and cleaning rates only if the original app, firmware or real reports establish their fields and units.
+- [ ] Trace whether Classic exposes live-view timeline events and their end statuses. Verify active and planned area status codes separately from finished visits.
 - [ ] Resolve diagnostic disconnect reasons, update-time units and mop/travel status semantics before exposing named interpretations.
 - [ ] Confirm total dock evacuation time units and motor counter increment semantics with independent evidence.
 - [ ] Evaluate remaining upstream local-transport feature candidates separately; document model/firmware boundaries before proposing changes.

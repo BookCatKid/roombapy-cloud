@@ -153,18 +153,19 @@ class TravelDestination(StrEnum):
 _AREA_TYPES = {"room": AreaType.ROOM, "zone": AreaType.ZONE}
 
 
-_NON_INTERRUPTION_KINDS = frozenset(
-    {
-        *_AREA_TYPES,
-        "poly",
-        "waypoint",
-        "traversal",
-        "plan",
-        "start",
-        "fin",
-        "cmd",
-    }
-)
+class TimelineMarker(StrEnum):
+    """Area targets and mission markers in current and planned events."""
+
+    ROOM = "room"
+    ZONE = "zone"
+    POLYGON = "poly"
+    WAYPOINT = "waypoint"
+    TRAVERSAL = "traversal"
+    PLAN = "plan"
+    START = "start"
+    FINISH = "fin"
+    COMMAND = "cmd"
+    UNKNOWN = "unknown"
 
 
 class DockReturnReason(IntEnum):
@@ -808,7 +809,8 @@ class MissionMatch:
 class TimelineEvent:
     """A current or planned event. Planned events may have no start time."""
 
-    kind: IntervalKind | str
+    kind: IntervalKind | TimelineMarker
+    raw_kind: str = field(repr=False, kw_only=True)
     started_at: datetime | None
     version: MapVersion | None = None
     area_id: str | None = None
@@ -919,7 +921,10 @@ class MissionTimeline(_FinishedEvents):
     @property
     def active_command(self) -> MissionCommand | None:
         """The reported command until the timeline signals completion."""
-        if any(event.kind == "fin" for event in self.current_events or ()):
+        if any(
+            event.kind is TimelineMarker.FINISH
+            for event in self.current_events or ()
+        ):
             return None
         return self.command
 
@@ -950,7 +955,7 @@ class MissionTimeline(_FinishedEvents):
     def _active_dock_event(self) -> TimelineEvent | None:
         trip = None
         for event in self.current_events or ():
-            if event.kind in ("pause", "charge"):
+            if event.kind in (IntervalKind.PAUSE, IntervalKind.CHARGING):
                 return None
             if (
                 trip is None
@@ -995,7 +1000,10 @@ class MissionTimeline(_FinishedEvents):
     def current_interruption(self) -> TimelineEvent | None:
         """Newest active interruption in the robot's most-recent-first list."""
         for event in self.current_events or ():
-            if event.kind not in _NON_INTERRUPTION_KINDS:
+            if (
+                isinstance(event.kind, IntervalKind)
+                or event.kind is TimelineMarker.UNKNOWN
+            ):
                 return event
         return None
 
@@ -1053,7 +1061,7 @@ class _MatchedAreas:
         end = at.astimezone(UTC)
         elapsed = end - start
         for event in self.timeline.current_events or ():
-            if event.kind == "pause":
+            if event.kind is IntervalKind.PAUSE:
                 if event.started_at is None:
                     return None
                 elapsed -= max(timedelta(), end - max(start, event.started_at))
@@ -1598,35 +1606,42 @@ def _open_events(
         return None
     result: list[TimelineEvent] = []
     for event in events:
-        kind = event["type"]
+        raw = event["type"]
         ts = event.get("ts")
         start = None if ts is None else _mission_time(ts)
-        if kind in _AREA_TYPES:
-            result.append(
-                TimelineEvent(kind, start, **_event_area(event, maps))
+        kind: IntervalKind | TimelineMarker
+        if raw in IntervalKind:
+            kind = IntervalKind(raw)
+        elif raw in TimelineMarker:
+            kind = TimelineMarker(raw)
+        else:
+            kind = TimelineMarker.UNKNOWN
+        if kind in (TimelineMarker.ROOM, TimelineMarker.ZONE):
+            item = TimelineEvent(
+                kind, start, raw_kind=raw, **_event_area(event, maps)
             )
-        elif kind in ("poly", "waypoint"):
-            result.append(
-                TimelineEvent(kind, start, target=_read_target(event, maps))
+        elif kind in (TimelineMarker.POLYGON, TimelineMarker.WAYPOINT):
+            item = TimelineEvent(
+                kind, start, raw_kind=raw, target=_read_target(event, maps)
             )
-        elif kind == "traversal":
+        elif kind is TimelineMarker.TRAVERSAL:
             room = _traversed_room(event, maps)
-            result.append(
-                TimelineEvent(kind, start, **room)
+            item = (
+                TimelineEvent(kind, start, raw_kind=raw, **room)
                 if room is not None
-                else TimelineEvent(kind, start)
+                else TimelineEvent(kind, start, raw_kind=raw)
             )
         else:
-            result.append(
-                TimelineEvent(
-                    IntervalKind(kind) if kind in IntervalKind else kind,
-                    start,
-                    travel=_read_travel(event, maps),
-                    service=_read_service(event),
-                    localization=_read_localization(event),
-                    **_event_error(event, model),
-                )
+            item = TimelineEvent(
+                kind,
+                start,
+                raw_kind=raw,
+                travel=_read_travel(event, maps),
+                service=_read_service(event),
+                localization=_read_localization(event),
+                **_event_error(event, model),
             )
+        result.append(item)
     return tuple(result)
 
 

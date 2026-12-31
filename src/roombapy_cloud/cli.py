@@ -20,7 +20,7 @@ from .docks import DockState
 from .estimates import TimeEstimate, estimates_by_area
 from .exceptions import AmbiguousTargetError, RoombaCloudError
 from .households import DoNotDisturbSchedule
-from .missions import IntervalKind, RoomVisit
+from .missions import RoomVisit, TimelineMarker
 from .modes import MissionPhase
 from .roomba import RobotUpdate, RoombaCloudClient
 from .schedules import ScheduleEntry
@@ -338,15 +338,15 @@ async def _show_timeline(
         )
         print(f"  Estimated cleaning left  {remaining}")
     for event in timeline.current_events or ():
-        if event.kind == "plan":
+        if event.kind is TimelineMarker.PLAN:
             continue
-        if event.kind == "fin":
+        if event.kind is TimelineMarker.FINISH:
             print("    Finished")
             continue
         label = (
-            event.kind.name.replace("_", " ").capitalize()
-            if isinstance(event.kind, IntervalKind)
-            else event.kind.capitalize()
+            event.raw_kind
+            if event.kind is TimelineMarker.UNKNOWN
+            else event.kind.name.replace("_", " ").capitalize()
         )
         detail = event.name
         if event.travel is not None:

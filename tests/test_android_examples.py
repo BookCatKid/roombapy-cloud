@@ -82,6 +82,7 @@ from roombapy_cloud.missions import (
     IntervalKind,
     MapVersionFields,
     MissionFlag,
+    TimelineMarker,
     TimelineReport,
     TravelDestination,
     VisitFields,
@@ -1703,7 +1704,7 @@ class AndroidExamples(unittest.TestCase):
                         if report.mission_id is not None:
                             with_id += 1
                         (current,) = present(report.current_events)
-                        self.assertEqual(current.kind, "fin")
+                        self.assertIs(current.kind, TimelineMarker.FINISH)
                         self.assertIsNotNone(report.command)
                         self.assertIsNone(report.active_command)
                         self.assertIsNone(report.future_events)

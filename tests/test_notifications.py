@@ -6,6 +6,7 @@ from datetime import UTC, datetime, time
 
 import httpx
 
+from roombapy_cloud import NotificationAction
 from roombapy_cloud._cloud import Gateway
 from roombapy_cloud.account import parse_account_robots
 from roombapy_cloud.notifications import (
@@ -52,6 +53,20 @@ def schedule_event(regions: list[RecommendationRegion]) -> NotificationEvent:
 
 
 class Notifications(unittest.TestCase):
+    def test_action_destinations_and_unrecognized_values(self) -> None:
+        # Constructed events using Classic NotificationCenterConsts.
+        for raw, expected in (
+            ("koz-v1.0.0", NotificationAction.KEEP_OUT_ZONE),
+            ("schedule-v1.0.0", NotificationAction.SCHEDULE),
+            ("suggested_schedule", NotificationAction.SUGGESTED_SCHEDULE),
+            ("future", NotificationAction.UNKNOWN),
+        ):
+            row = notification_event()
+            row["event_details"]["details_content"]["action_type"] = raw
+            (item,) = parse_notifications({"events": [row]}, robot_id="unit")
+            self.assertIs(item.action_type, expected)
+            self.assertEqual(item.raw_action_type, raw)
+
     def test_resolved_state_and_read_bit_are_independent(self):
         for kind, flags, expected in (
             ("Notification", 0, NotificationState.UNREAD),
@@ -73,7 +88,7 @@ class Notifications(unittest.TestCase):
                 self.assertIs(item.state, expected)
                 self.assertIs(item.is_read, bool(flags & 2))
 
-    def test_distinct_events_preserve_content_and_service_order(self):
+    def test_distinct_events_preserve_content_and_service_order(self) -> None:
         first = notification_event("Future", 128 | 1024)
         second: NotificationEvent = {
             **notification_event(),
@@ -85,10 +100,12 @@ class Notifications(unittest.TestCase):
         )
         self.assertEqual([i.event_id for i in items], ["private-id", "next"])
         first_notice, second_notice = items
-        self.assertEqual(first_notice.kind, "Future")
+        self.assertIs(first_notice.kind, NotificationKind.UNKNOWN)
+        self.assertEqual(first_notice.raw_kind, "Future")
         self.assertIn(NotificationFlag.HIGH_PRIORITY, first_notice.flags)
         self.assertEqual(int(first_notice.flags), 1152)
         self.assertIs(second_notice.kind, NotificationKind.NOTIFICATION)
+        self.assertIsNone(second_notice.action_type)
         self.assertEqual(
             first_notice.starts_at, datetime(1970, 1, 1, 0, 1, tzinfo=UTC)
         )

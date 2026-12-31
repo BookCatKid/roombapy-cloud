@@ -21,7 +21,14 @@ from awscrt.mqtt_request_response import (
     SubscriptionStatusEventType as Status,
 )
 
-from roombapy_cloud import MapVersion, PadWetness, RoombaCloudAuthError
+from roombapy_cloud import (
+    CommandEventType,
+    CommandName,
+    MapVersion,
+    NotificationAction,
+    PadWetness,
+    RoombaCloudAuthError,
+)
 from roombapy_cloud._cloud import Gateway
 from roombapy_cloud.account import parse_account_robots
 from roombapy_cloud.client import ShadowClient
@@ -249,7 +256,10 @@ class WatchNotifications(unittest.IsolatedAsyncioTestCase):
                 "details_type": "Notification",
                 "details_content_id": 1,
                 "details_content_version": 2,
-                "details_content": {"headline_text": "Tips"},
+                "details_content": {
+                    "headline_text": "Tips",
+                    "action_type": "content",
+                },
             },
         }
 
@@ -283,12 +293,14 @@ class WatchNotifications(unittest.IsolatedAsyncioTestCase):
         initial = await self.first
         self.assertIs(initial.is_snapshot, True)
         self.assertIs(initial.items[0].state, NotificationState.UNREAD)
+        self.assertIs(initial.items[0].action_type, NotificationAction.CONTENT)
         update = await anext(self.watcher)
         self.assertFalse(update.is_snapshot)
         self.assertEqual(
             [item.event_id for item in update.items], ["notice", "next"]
         )
         self.assertIs(update.items[0].state, NotificationState.READ)
+        self.assertIs(update.items[0].action_type, NotificationAction.CONTENT)
         self.publish({**self.event, "event_state": 1})
         self.assertIs(
             (await anext(self.watcher)).items[0].state,
@@ -1348,7 +1360,9 @@ class WatchRobotShadows(unittest.IsolatedAsyncioTestCase):
             updated.last_updated_at,
             datetime(2024, 7, 17, 14, 50, 54, tzinfo=UTC),
         )
-        self.assertEqual(present(updated.last_command).event, "userPref")
+        command = present(updated.last_command)
+        self.assertIs(command.name, CommandName.USER_INTERFACE)
+        self.assertIs(command.event, CommandEventType.USER_PREFERENCE)
         self.broker.update(6651, {"lastCommand": None}, timestamp=1721235055)
         self.assertIsNone((await anext(software)).last_command)
 

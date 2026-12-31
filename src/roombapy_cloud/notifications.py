@@ -44,6 +44,19 @@ class NotificationKind(StrEnum):
     SCHEDULE_RECOMMENDATION = "SmartScheduleRecommendation"
     SPACE_CHANGED = "SpaceChanged"
     ZONE_RECOMMENDATION = "CBOZoneRecommendation"
+    UNKNOWN = "unknown"
+
+
+class NotificationAction(StrEnum):
+    """Destination offered by the notification. Reading it performs no action."""
+
+    CONTENT = "content"
+    KEEP_OUT_ZONE = "koz-v1.0.0"
+    SCHEDULE = "schedule-v1.0.0"
+    SUGGESTED_SCHEDULE = "suggested_schedule"
+    SCRIPTED_NAVIGATION = "scripted_navigation"
+    WEB_VIEW = "webview"
+    UNKNOWN = "unknown"
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +101,8 @@ class Notification:
     robot_id: str = field(repr=False)
     event_id: str = field(repr=False)
     object_id: str | None = field(repr=False)
-    kind: NotificationKind | str
+    kind: NotificationKind
+    raw_kind: str = field(repr=False)
     flags: NotificationFlag
     starts_at: datetime
     ends_at: datetime | None
@@ -100,7 +114,8 @@ class Notification:
     category_id: str | None = field(repr=False)
     headline: str | None = field(repr=False)
     headline_id: str | None = field(repr=False)
-    action_type: str | None
+    action_type: NotificationAction | None
+    raw_action_type: str | None = field(repr=False)
     content: tuple[NotificationContent, ...] = field(repr=False)
     schedule_recommendation: ScheduleRecommendation | None = field(
         default=None, repr=False
@@ -360,8 +375,8 @@ def _notifications(
             raise ValueError("Notification belongs to another robot")
         event_id = row["event_id"]
         details = row["event_details"]
-        kind = details["details_type"]
-        if not event_id or not kind:
+        raw_kind = details["details_type"]
+        if not event_id or not raw_kind:
             raise ValueError("Expected a notification ID and type")
         flags = row["event_state"]
         if type(flags) is not int or flags < 0:
@@ -379,6 +394,19 @@ def _notifications(
                 "Expected a numeric notification content ID and version"
             )
         content = details["details_content"]
+        kind = (
+            NotificationKind(raw_kind)
+            if raw_kind in NotificationKind
+            else NotificationKind.UNKNOWN
+        )
+        raw_action = content.get("action_type")
+        action = None
+        if raw_action is not None:
+            action = (
+                NotificationAction(raw_action)
+                if raw_action in NotificationAction
+                else NotificationAction.UNKNOWN
+            )
         blocks = content.get("action_payload")
         if blocks is None:
             blocks = []
@@ -398,9 +426,8 @@ def _notifications(
                 robot_id=robot_id,
                 event_id=event_id,
                 object_id=row.get("event_object_id"),
-                kind=NotificationKind(kind)
-                if kind in NotificationKind
-                else kind,
+                kind=kind,
+                raw_kind=raw_kind,
                 flags=NotificationFlag(flags),
                 starts_at=datetime.fromtimestamp(start, UTC),
                 ends_at=_instant(row.get("end_time")),
@@ -414,7 +441,8 @@ def _notifications(
                 category_id=content.get("category_title_id"),
                 headline=content.get("headline_text"),
                 headline_id=content.get("headline_text_id"),
-                action_type=content.get("action_type"),
+                action_type=action,
+                raw_action_type=raw_action,
                 content=tuple(_block(block) for block in blocks),
                 schedule_recommendation=_recommendation(content, blocks)
                 if kind == NotificationKind.SCHEDULE_RECOMMENDATION

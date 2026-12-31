@@ -18,10 +18,13 @@ from roombapy_cloud import (
     Cleaning,
     CleaningPasses,
     CleaningPreferences,
+    CommandEventType,
+    CommandName,
     DockControl,
     MapVersion,
     MissionMapAssociation,
     MissionOutcome,
+    NotificationAction,
     ObstacleAvoidance,
     OperatingMode,
     PadWetness,
@@ -1410,17 +1413,17 @@ class AndroidExamples(unittest.TestCase):
                         }.get(family),
                     )
 
-    def test_last_command_forms(self):
+    def test_last_command_forms(self) -> None:
         with ZipFile(APK) as apk:
             for family, name in (
-                ("atlantis", "start"),
-                ("lewis", "addrobotstart"),
+                ("atlantis", CommandName.START),
+                ("lewis", CommandName.ADD_ROBOT_START),
                 ("ruby", None),
                 ("sapphire", None),
                 ("stingray", None),
-                ("soho", "ui"),
-                ("topaz", "ui"),
-                ("san_marino", "start"),
+                ("soho", CommandName.USER_INTERFACE),
+                ("topaz", CommandName.USER_INTERFACE),
+                ("san_marino", CommandName.START),
             ):
                 with self.subTest(family=family):
                     snapshot = simulated_shadow(apk, family)
@@ -1430,9 +1433,12 @@ class AndroidExamples(unittest.TestCase):
                         continue
                     if command is None:
                         self.fail(f"Missing {name} command for {family}")
-                    self.assertEqual(command.name, name)
-                    if name == "ui":
-                        self.assertEqual(command.event, "userPref")
+                    self.assertIs(command.name, name)
+                    if name is CommandName.USER_INTERFACE:
+                        self.assertIs(
+                            command.event, CommandEventType.USER_PREFERENCE
+                        )
+                        self.assertEqual(command.raw_event, "userPref")
                         self.assertIsNone(command.timestamp)
                     if family == "san_marino":
                         self.assertIsNone(present(command.targets)[0].kind)
@@ -3333,6 +3339,11 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                 http, app_id="demo", app_version="7.18.0"
             ).notifications(robot)
         self.assertEqual(len(items), 15)
+        self.assertIs(items[0].action_type, NotificationAction.CONTENT)
+        self.assertIs(items[3].action_type, NotificationAction.WEB_VIEW)
+        self.assertIs(
+            items[4].action_type, NotificationAction.SCRIPTED_NAVIGATION
+        )
         self.assertEqual(len({n.event_id for n in items}), 15)
         self.assertEqual(len({n.object_id for n in items}), 7)
         references = [ref for item in items for ref in item.surveys]

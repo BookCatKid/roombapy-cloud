@@ -585,7 +585,7 @@ async def _show_notifications(
         print("  No notifications reported")
     for item in notifications:
         print(
-            f"  {item.starts_at.isoformat()}  {item.kind}  {item.state.value}"
+            f"  {item.starts_at.isoformat()}  {item.raw_kind}  {item.state.value}"
         )
 
 

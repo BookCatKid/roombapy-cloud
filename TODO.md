@@ -17,7 +17,6 @@
 ## Mission controls and preferences
 
 - [ ] Extend precise no-wait and timed return types to favorite starts, room and area cleaning, prepared selections and individual setting methods. Keep scheduled selections distinct from immediate starts.
-- [ ] Trace recorded command names and events across history, timelines and last commands. Name verified values and preserve unrecognized strings.
 - [ ] Trace mid-mission changes to remaining rooms, add/remove targets, repeat an area, end a run and return home. Check command availability by phase and distinguish skip from editing.
 - [ ] Verify application flows for retrying missed areas or repeating a previous cleaning. Build new validated commands from supported options. Never replay history payloads.
 - [ ] Check guided mapping, additional training, cleaning during learning, map setup and interrupted learning on single-map and multi-map robots. Protect persistent settings from implicit changes.
@@ -53,7 +52,6 @@
 
 ## Notifications, diagnostics and device lifecycle
 
-- [ ] Trace `Notification.action_type` in Classic and expose named actions while retaining unknown codes.
 - [ ] Trace account event retention, older pages, unread counts, edited events and dismissal. Verify `SetNotificationState`, `SetNotificationDelete` and `SetNotificationResponse` separately.
 - [ ] Associate notifications with the correct mission, fault, recommendation or survey. Check late and duplicate events after reconnect and preserve unknown structured content.
 - [ ] Trace survey response choices, branching, expiry and submission confirmation. Never submit feedback merely by reading a survey.

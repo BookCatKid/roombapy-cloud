@@ -28,6 +28,58 @@ from .preferences import CleaningPasses, CleaningPreferences, VacuumPower
 from .profiles import SuctionLevel
 
 
+class CommandName(StrEnum):
+    """Recorded actions, including robot-generated events and schedule slots.
+
+    Use Control or DockControl for actions the client can send.
+    """
+
+    NONE = "none"
+    CLEAN = "clean"
+    QUICK = "quick"
+    SPOT = "spot"
+    DOCK = "dock"
+    START = "start"
+    PAUSE = "pause"
+    RESUME = "resume"
+    STOP = "stop"
+    WAKE = "wake"
+    RESET = "reset"
+    FIND = "find"
+    WIPE = "wipe"
+    PATCH = "patch"
+    DOWNLOAD_PACKAGE = "dlpkg"
+    RECHARGE = "rechrg"
+    SLEEP = "sleep"
+    OFF = "off"
+    EVACUATE = "evac"
+    REFILL = "flrefill"
+    STOP_REFILL = "stopflrefill"
+    QUERY_DOCK = "querydock"
+    START_DO_NOT_DISTURB = "start_dnd"
+    STOP_DO_NOT_DISTURB = "stop_dnd"
+    TRAIN = "train"
+    TIDY_UP = "tidy"
+    SKIP = "skip"
+    WASH_PAD = "washpad"
+    STOP_PAD_WASH = "stoppadwash"
+    DRY_PAD = "drypad"
+    STOP_PAD_DRY = "stoppaddry"
+    FLUSH_SLUICE = "flushsluice"
+    STOP_EVACUATION = "stopevac"
+    USER_INTERFACE = "ui"
+    ADD_ROBOT_START = "addrobotstart"
+    ADD_ROBOT_DONE = "addrobotdone"
+    UNKNOWN = "unknown"
+
+
+class CommandEventType(StrEnum):
+    """Event attached to a recorded command, when present."""
+
+    USER_PREFERENCE = "userPref"
+    UNKNOWN = "unknown"
+
+
 class MissionInitiator(StrEnum):
     """Source of a mission, as classified by the Classic app."""
 
@@ -414,9 +466,14 @@ class CommandPolygon:
 
 @dataclass(frozen=True, slots=True)
 class MissionCommand:
-    """The request as recorded, independent of the robot's actual visits."""
+    """Recorded request, independent of the robot's actual visits.
 
-    name: str
+    raw_name and raw_event retain the original strings for unknown values.
+    A missing event is None.
+    """
+
+    name: CommandName
+    raw_name: str = field(repr=False)
     robot_id: str | None = field(default=None, repr=False)
     favorite_id: str | None = field(default=None, repr=False)
     map_id: str | None = field(default=None, repr=False)
@@ -426,7 +483,8 @@ class MissionCommand:
     targets: tuple[AreaTarget, ...] | None = None
     timestamp: datetime | None = None
     initiator: MissionInitiator | None = None
-    event: str | None = None
+    event: CommandEventType | None = None
+    raw_event: str | None = field(default=None, repr=False)
     map_version_id: str | None = field(default=None, repr=False)
     command_id: str | None = field(default=None, repr=False)
     parameters: MissionParameters | None = None
@@ -667,7 +725,7 @@ def room_command(
 ) -> CommandPayload:
     validate_rooms(robot, smart_map, room_ids, ordered)
     return {
-        "command": "clean",
+        "command": CommandName.CLEAN.value,
         "ordered": int(ordered),
         "regions": [{"region_id": room} for room in room_ids],
         "pmap_id": smart_map.version.map_id,
@@ -768,6 +826,14 @@ def read_command(
     if "command" not in raw:
         raise TypeError("Expected a command name")
     name = raw["command"]
+    raw_event = raw.get("event")
+    event = None
+    if raw_event is not None:
+        event = (
+            CommandEventType(raw_event)
+            if raw_event in CommandEventType
+            else CommandEventType.UNKNOWN
+        )
     targets = None
     tags: set[str] = set()
     if "regions" in raw:
@@ -814,7 +880,8 @@ def read_command(
                 )
             )
     command = MissionCommand(
-        name=name,
+        name=CommandName(name) if name in CommandName else CommandName.UNKNOWN,
+        raw_name=name,
         linked_mission_id=raw.get("linked_mssn_id"),
         polygons=None if polygons is None else tuple(polygons),
         smart_clean_id=smart_id,
@@ -827,7 +894,8 @@ def read_command(
         initiator=read_mission_initiator(raw["initiator"])
         if "initiator" in raw
         else None,
-        event=raw.get("event"),
+        event=event,
+        raw_event=raw_event,
         map_version_id=raw.get("pmapv_id"),
         robot_id=raw.get("robot_id"),
         favorite_id=raw.get("favorite_id"),
@@ -1039,7 +1107,8 @@ def prepare_room_cleaning(
         robot, smart_map, tuple(room.area_id for room in rooms), ordered
     )
     command = MissionCommand(
-        name="clean",
+        name=CommandName.CLEAN,
+        raw_name=CommandName.CLEAN.value,
         map_id=smart_map.version.map_id,
         map_version_id=smart_map.version.version_id,
         targets=tuple(

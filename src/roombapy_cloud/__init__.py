@@ -24,6 +24,9 @@ from .area_history import AreaHistory
 from .client import ShadowRejected
 from .commands import (
     Cleaning,
+    CommandEventType,
+    CommandName,
+    MissionCommand,
     MissionInitiator,
     PreparedCleaning,
     SelectionIssue,
@@ -98,7 +101,12 @@ from .modes import (
     ObstacleSensitivity,
     OperatingMode,
 )
-from .notifications import Notification
+from .notifications import (
+    Notification,
+    NotificationAction,
+    NotificationKind,
+    NotificationState,
+)
 from .obstacles import (
     DecodedObstacleImage,
     ObstacleBoundingBox,
@@ -154,6 +162,8 @@ __all__ = [
     "CleaningPreferences",
     "CleaningPreview",
     "CloudResponseError",
+    "CommandEventType",
+    "CommandName",
     "Control",
     "CurrentJob",
     "CurrentState",
@@ -178,6 +188,7 @@ __all__ = [
     "MapVersion",
     "MissedArea",
     "Mission",
+    "MissionCommand",
     "MissionCycle",
     "MissionHistorySummary",
     "MissionInitiator",
@@ -193,6 +204,9 @@ __all__ = [
     "MissionStatus",
     "MissionTimeline",
     "Notification",
+    "NotificationAction",
+    "NotificationKind",
+    "NotificationState",
     "ObstacleAvoidance",
     "ObstacleBoundingBox",
     "ObstacleFile",

@@ -13,6 +13,7 @@ from .commands import (
     AreaTarget,
     AreaType,
     Cleaning,
+    CommandName,
     CommandPayload,
     MissionCommand,
     PreparedCleaning,
@@ -173,7 +174,7 @@ class ScheduleEntry:
         return params.team_id if params is not None else None
 
     @property
-    def command(self) -> str:
+    def command(self) -> CommandName:
         return self.command_details.name
 
 
@@ -268,7 +269,7 @@ def _daily_entries(
                 time(min(23, max(0, hour)), min(59, max(0, minute))),
                 cycle != "none",
                 True,
-                MissionCommand(cycle),
+                read_command({"command": cycle}),
                 robot_id=robot_id,
             )
         )
@@ -417,7 +418,7 @@ def _matching_favorite_id(
     if (
         saved.robot_id != robot.robot_id
         or saved.command_id != DEFAULT_COMMAND_ID
-        or saved.name != requested.name
+        or saved.raw_name != requested.raw_name
         or saved.select_all is not whole_home
         or saved.parameters != requested.parameters
     ):

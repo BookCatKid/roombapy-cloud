@@ -5,6 +5,8 @@ from datetime import UTC, datetime, timedelta
 
 from roombapy_cloud import (
     CleaningPasses,
+    CommandEventType,
+    CommandName,
     MapVersion,
     MissionInitiator,
     MissionMatch,
@@ -59,6 +61,22 @@ TIMELINE: TimelineReport = {"ver": "2.12.3", "nMssn": 1}
 
 
 class MissionHistory(unittest.TestCase):
+    def test_unknown_command_and_event_keep_their_reported_names(self) -> None:
+        # Constructed forward-compatible command on a Classic history row.
+        (job,) = parse_mission_history(
+            [
+                {
+                    **MISSION,
+                    "cmd": {"command": "futureAction", "event": "futureEvent"},
+                }
+            ]
+        )
+        command = present(job.command)
+        self.assertIs(command.name, CommandName.UNKNOWN)
+        self.assertEqual(command.raw_name, "futureAction")
+        self.assertIs(command.event, CommandEventType.UNKNOWN)
+        self.assertEqual(command.raw_event, "futureEvent")
+
     def test_named_mission_initiator_in_history_and_timeline(self):
         for source, expected in (
             ("manual", MissionInitiator.MANUAL),
@@ -2124,7 +2142,7 @@ class MissionHistory(unittest.TestCase):
         for report in (job, live):
             self.assertEqual(present(report.command).name, "start")
             pause, resume, skip = present(report.command_events)
-            self.assertEqual(pause.command.name, "pause")
+            self.assertIs(pause.command.name, CommandName.PAUSE)
             self.assertEqual(pause.command.initiator, "manual")
             self.assertEqual(
                 pause.recorded_at, datetime.fromtimestamp(30, UTC)
@@ -2133,8 +2151,8 @@ class MissionHistory(unittest.TestCase):
                 pause.command.timestamp, datetime.fromtimestamp(0, UTC)
             )
             self.assertEqual(resume.recorded_at, skip.recorded_at)
-            self.assertEqual(resume.command.name, "resume")
-            self.assertEqual(skip.command.name, "skip")
+            self.assertIs(resume.command.name, CommandName.RESUME)
+            self.assertIs(skip.command.name, CommandName.SKIP)
             self.assertEqual(report.intervals, ())
             self.assertEqual(report.net_visit_time, timedelta(seconds=90))
 

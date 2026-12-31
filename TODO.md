@@ -99,6 +99,8 @@
 - [ ] Map Laredo, Hertz, Elektra and Eva app types to firmware evidence. Check whether Trident appears outside the SKU classifier.
 - [ ] Resolve Essential 2 family dispatch, x010020 Topaz versus Stingray, R111840 and the Wichita beta. Compare older app versions where current dispatch differs.
 - [ ] Revisit operating-mode statistics if new app or gateway evidence emerges.
+- [ ] Establish the meaning of Classic navigation statistics and cleaning rates only if the original app, firmware or real reports establish their fields and units.
+- [ ] Resolve diagnostic disconnect reasons, update-time units and mop/travel status semantics before exposing named interpretations.
 - [ ] Confirm total dock evacuation time units and motor counter increment semantics with independent evidence.
 - [ ] Verify room-tag support on Wichita and San Marino models.
 - [ ] Evaluate remaining upstream local-transport feature candidates separately; document model/firmware boundaries before proposing changes.

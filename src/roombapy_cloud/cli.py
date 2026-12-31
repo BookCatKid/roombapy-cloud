@@ -9,7 +9,7 @@ from getpass import getpass
 from typing import TYPE_CHECKING
 
 from ._cloud import MAX_HISTORY_REPORTS, HistoryLimit, history_limit
-from .account import AccountRobot
+from .account import AccountRobot, resolve_robot
 from .area_history import AreaHistory
 from .commands import AreaType
 from .discovery import normalize_country
@@ -414,6 +414,20 @@ def _show_team_status(team: "TeamSnapshot") -> None:
             )
 
 
+async def _selected_robot(
+    client: RoombaCloudClient, name: str
+) -> AccountRobot:
+    robots = await client.robots()
+    try:
+        return resolve_robot(robots, name)
+    except AmbiguousTargetError as exc:
+        raise SystemExit(
+            f"Robot name is ambiguous; {len(exc.candidates)} robots match"
+        ) from None
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+
+
 async def _show(
     client: RoombaCloudClient,
     command: str,
@@ -426,21 +440,12 @@ async def _show(
     show_status: bool = False,
     team_history: str | None = None,
     alerts_only: bool = False,
+    robot_name: str | None = None,
 ) -> None:
     async with client:
         if command == "teams":
             if team_history is not None:
-                try:
-                    robot = await client.resolve_robot(team_history)
-                except AmbiguousTargetError as exc:
-                    raise SystemExit(
-                        "Team history requires a unique robot name; "
-                        + f"{len(exc.candidates)} robots match"
-                    ) from None
-                except ValueError:
-                    raise SystemExit(
-                        "Team history requires a unique robot name"
-                    ) from None
+                robot = await _selected_robot(client, team_history)
                 if robot.capabilities.supports_teaming is False:
                     raise SystemExit("This robot does not support teaming")
                 runs = await client.team_history(robot, limit=limit)
@@ -467,7 +472,12 @@ async def _show(
             await _show_favorites(client, show_areas, show_estimates)
             return
 
-        for robot in await client.robots():
+        robots = (
+            await client.robots()
+            if robot_name is None
+            else [await _selected_robot(client, robot_name)]
+        )
+        for robot in robots:
             print(robot.name or "Unnamed robot", robot.sku)
             if command == "capabilities":
                 _show_capabilities(robot)
@@ -541,6 +551,7 @@ class _Arguments(argparse.Namespace):
         super().__init__()
         self.command: str
         self.country: str | None
+        self.robot: str | None
         self.limit: HistoryLimit | None
         self.area_summary: bool
         self.areas: bool
@@ -570,6 +581,11 @@ def main() -> None:
             "lifetime",
             "maintenance",
         ),
+    )
+    parser.add_argument(
+        "--robot",
+        metavar="NAME",
+        help="Inspect only the robot with this exact name",
     )
     parser.add_argument(
         "--country",
@@ -622,6 +638,10 @@ def main() -> None:
         help="Read the latest gateway reports for each robot in a supported pair.",
     )
     args = parser.parse_args(namespace=_Arguments())
+    if args.robot is not None and args.command in ("favorites", "teams"):
+        parser.error(
+            "--robot requires a per-robot command; for team history use --history"
+        )
     if args.alerts and args.command != "maintenance":
         parser.error("--alerts requires maintenance")
     if args.history is not None and args.command != "teams":
@@ -665,6 +685,7 @@ def main() -> None:
                 show_status=args.status,
                 team_history=args.history,
                 alerts_only=args.alerts,
+                robot_name=args.robot,
             )
         )
     except RoombaCloudError as exc:

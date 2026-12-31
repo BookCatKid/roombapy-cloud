@@ -153,6 +153,13 @@ class CommandLine(unittest.TestCase):
             result.splitlines(), ["Downstairs i710020", "Upstairs R980020"]
         )
 
+    def test_select_robot_does_not_fetch_other_robot_history(self):
+        paths, result = self.run_command("history", "--robot", "Downstairs")
+        self.assertIn("Downstairs i710020", result)
+        self.assertNotIn("Upstairs", result)
+        self.assertIn("/v1/downstairs/missionhistory", paths)
+        self.assertNotIn("/v1/upstairs/missionhistory", paths)
+
     def test_teams_list_confirmed_roles_without_device_requests(self):
         robots = {
             name: {"sku": sku, "password": "dummy", "name": name, "cap": cap}

@@ -12,7 +12,7 @@ from unittest.mock import patch
 import httpx
 
 from roombapy_cloud.cli import main
-from tests.fixtures import MISSION_STATUS
+from tests.fixtures import MISSION_STATUS, notification_event
 
 if TYPE_CHECKING:
     from roombapy_cloud.maintenance import MaintenanceCatalog, PartsResponse
@@ -119,6 +119,17 @@ class CommandLine(unittest.TestCase):
                         "state": {"reported": reported},
                     }
                 }
+        responses["/v1/robots/downstairs/timeline"] = {
+            "events": [
+                {**notification_event(), "robot_id": "downstairs"},
+                {
+                    **notification_event("Future", 2),
+                    "robot_id": "downstairs",
+                    "event_id": "private-next",
+                },
+            ]
+        }
+        responses["/v1/robots/upstairs/timeline"] = {"events": []}
         self.queries = []
         paths: list[str] = []
 
@@ -314,6 +325,24 @@ class CommandLine(unittest.TestCase):
         self.assertIn("Zone  Table  0:04:00  1 complete", result)
         self.assertIn("Reports 1  Missing timelines 1", result)
         self.assertEqual([q["maxReports"] for q in self.queries], ["5", "5"])
+
+    def test_dock_history_preserves_unknown_lifetime(self):
+        paths, result = self.run_command(
+            "dock-history", "--robot", "Downstairs"
+        )
+        self.assertEqual(paths.count("/v1/evachistory"), 1)
+        self.assertIn("Lifetime evacuations unknown", result)
+        self.assertIn("2023-11-14T22:27:20+00:00", result)
+        self.assertIn("Mission 42  Bin full no", result)
+
+    def test_notifications_show_state_without_private_payload(self):
+        paths, result = self.run_command("notifications")
+        self.assertEqual(paths.count("/v1/robots/downstairs/timeline"), 1)
+        self.assertIn(
+            "1970-01-01T00:01:00+00:00  Notification  unread", result
+        )
+        self.assertIn("Future  read", result)
+        self.assertIn("No notifications reported", result)
 
     def test_maintenance_uses_country_override_and_zero_counter(self):
         _, result = self.run_command("maintenance", "--country", "gb")

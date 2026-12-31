@@ -13,6 +13,7 @@ from .account import AccountRobot, resolve_robot
 from .area_history import AreaHistory
 from .commands import AreaType
 from .discovery import normalize_country
+from .docks import DockState
 from .estimates import TimeEstimate, estimates_by_area
 from .exceptions import AmbiguousTargetError, RoombaCloudError
 from .missions import IntervalKind, RoomVisit
@@ -414,6 +415,45 @@ def _show_team_status(team: "TeamSnapshot") -> None:
             )
 
 
+async def _show_dock_history(
+    client: RoombaCloudClient, robot: AccountRobot
+) -> None:
+    history = await client.dock_history(robot)
+    print(
+        "  Lifetime evacuations",
+        _measurement(history.lifetime_evacuations, ""),
+    )
+    if history.reports is None:
+        print("  Evacuation reports unavailable")
+    elif not history.reports:
+        print("  No evacuation reports")
+    else:
+        for report in history.reports:
+            state = report.dock_state
+            label = (
+                state.name.lower()
+                if isinstance(state, DockState)
+                else str(state)
+            )
+            mission = _measurement(report.mission_number, "")
+            print(
+                f"  {report.reported_at.isoformat()}  {report.evacuation_type}  "
+                + f"{label}  Mission {mission}  Bin full {'yes' if report.full else 'no'}"
+            )
+
+
+async def _show_notifications(
+    client: RoombaCloudClient, robot: AccountRobot
+) -> None:
+    notifications = await client.notifications(robot)
+    if not notifications:
+        print("  No notifications reported")
+    for item in notifications:
+        print(
+            f"  {item.starts_at.isoformat()}  {item.kind}  {item.state.value}"
+        )
+
+
 async def _selected_robot(
     client: RoombaCloudClient, name: str
 ) -> AccountRobot:
@@ -514,6 +554,10 @@ async def _show(
                             else sorted(commands, key=lambda c: c.name)
                         ),
                     )
+            elif command == "dock-history":
+                await _show_dock_history(client, robot)
+            elif command == "notifications":
+                await _show_notifications(client, robot)
             elif command == "lifetime":
                 totals = await client.lifetime(robot)
                 print(
@@ -579,6 +623,8 @@ def main() -> None:
             "upcoming",
             "state",
             "lifetime",
+            "dock-history",
+            "notifications",
             "maintenance",
         ),
     )

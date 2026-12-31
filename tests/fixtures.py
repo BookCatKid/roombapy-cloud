@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 from roombapy_cloud.commands import CommandPayload
 from roombapy_cloud.missions import HistoryRecord
+from roombapy_cloud.notifications import NotificationEvent
 from roombapy_cloud.session import LoginResponse
 from roombapy_cloud.shadows import MissionStatusFields
 
@@ -85,5 +86,29 @@ def login_response(number: int = 1, *, minutes: int = 60) -> LoginResponse:
                 "password": "dummy",
                 "cap": {},
             }
+        },
+    }
+
+
+def notification_event(
+    kind: str = "Notification", flags: int = 0
+) -> NotificationEvent:
+    return {
+        "robot_id": "unit",
+        "event_id": "private-id",
+        "event_type": "HKC",
+        "start_time": 60,
+        "event_state": flags,
+        "event_details": {
+            "details_type": kind,
+            "details_content_id": 7,
+            "details_content_version": 2,
+            "details_content": {
+                "headline_text": "private headline",
+                "category_title_id": "category",
+                "action_payload": [
+                    {"content_text_id": "body", "display_order": 0}
+                ],
+            },
         },
     }

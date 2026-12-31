@@ -19,28 +19,7 @@ from roombapy_cloud.notifications import (
 )
 from roombapy_cloud.surveys import SurveyRecord, SurveyReference, parse_survey
 from tests.assertions import present
-
-
-def event(kind: str = "Notification", flags: int = 0) -> NotificationEvent:
-    return {
-        "robot_id": "unit",
-        "event_id": "private-id",
-        "event_type": "HKC",
-        "start_time": 60,
-        "event_state": flags,
-        "event_details": {
-            "details_type": kind,
-            "details_content_id": 7,
-            "details_content_version": 2,
-            "details_content": {
-                "headline_text": "private headline",
-                "category_title_id": "category",
-                "action_payload": [
-                    {"content_text_id": "body", "display_order": 0}
-                ],
-            },
-        },
-    }
+from tests.fixtures import notification_event
 
 
 def region(
@@ -60,7 +39,7 @@ def region(
 
 
 def schedule_event(regions: list[RecommendationRegion]) -> NotificationEvent:
-    row = event("SmartScheduleRecommendation")
+    row = notification_event("SmartScheduleRecommendation")
     row["event_details"]["details_content"].update(
         {
             "action_payload": [{"numberOfSchedulesToDisplay": "2"}],
@@ -88,15 +67,16 @@ class Notifications(unittest.TestCase):
         ):
             with self.subTest(kind=kind, flags=flags):
                 (item,) = parse_notifications(
-                    {"events": [event(kind, flags)]}, robot_id="unit"
+                    {"events": [notification_event(kind, flags)]},
+                    robot_id="unit",
                 )
                 self.assertIs(item.state, expected)
                 self.assertIs(item.is_read, bool(flags & 2))
 
     def test_distinct_events_preserve_content_and_service_order(self):
-        first = event("Future", 128 | 1024)
+        first = notification_event("Future", 128 | 1024)
         second: NotificationEvent = {
-            **event(),
+            **notification_event(),
             "event_id": "next",
             "start_time": 10,
         }
@@ -162,7 +142,7 @@ class Notifications(unittest.TestCase):
                 self.assertIsNone(item.schedule_recommendation)
 
     def test_null_action_payload_keeps_notification_and_survey(self):
-        row = event()
+        row = notification_event()
         content = row["event_details"]["details_content"]
         content["action_payload"] = None
         content["responses"] = [
@@ -181,7 +161,7 @@ class Notifications(unittest.TestCase):
 
 class Surveys(unittest.IsolatedAsyncioTestCase):
     async def test_read_survey_uses_event_and_survey_ids(self):
-        row = event()
+        row = notification_event()
         row["event_id"] = "evt&1"
         row["event_details"]["details_content"]["responses"] = [
             {"response_type": "Survey", "survey_id": "first/one"},

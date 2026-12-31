@@ -102,6 +102,8 @@ roombapy-cloud robots
 roombapy-cloud history --robot Downstairs --limit 5 --areas
 roombapy-cloud maps
 roombapy-cloud schedule --estimates
+roombapy-cloud dock-history --robot Downstairs
+roombapy-cloud notifications
 ```
 
 Use `--robot NAME` with per-robot commands to select one robot by its exact, unique name. Run `roombapy-cloud --help` for all options. The CLI reads data; write operations are available through the Python API.

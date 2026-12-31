@@ -55,9 +55,10 @@ class MissionSummaries(unittest.TestCase):
             {
                 MissionOutcome.COMPLETED: 1,
                 MissionOutcome.CANCELLED: 1,
-                "future": 1,
+                MissionOutcome.UNKNOWN: 1,
             },
         )
+        self.assertEqual(result.unknown_outcomes, {"future": 1})
         self.assertEqual(result.cleaning_minutes, ReportedTotal(12, 3))
         self.assertEqual(
             result.reported_duration_minutes, ReportedTotal(14, 3)
@@ -72,6 +73,46 @@ class MissionSummaries(unittest.TestCase):
             result.travel_time, ReportedTotal(timedelta(seconds=8), 2)
         )
         self.assertEqual(result.net_visit_time, ReportedTotal(timedelta(), 2))
+
+    def test_completion_status_keeps_reported_outcomes(self) -> None:
+        # Simulator runs 191 and 34 plus Classic's inc precedence case.
+        reports = parse_mission_history(
+            [
+                {
+                    **MISSION,
+                    "nMssn": 191,
+                    "done": "stuck",
+                    "done_raw": "stuck",
+                    "pauseId": 48,
+                },
+                {
+                    **MISSION,
+                    "nMssn": 34,
+                    "done": "stuck",
+                    "done_raw": "stuck",
+                    "pauseId": 42,
+                },
+                {
+                    **MISSION,
+                    "nMssn": 1,
+                    "done": "inc",
+                    "done_raw": "inc",
+                    "pauseId": 42,
+                },
+            ]
+        )
+        result = MissionHistorySummary.from_missions(reports)
+        self.assertEqual(
+            result.outcomes,
+            {MissionOutcome.STUCK: 2, MissionOutcome.INCOMPLETE: 1},
+        )
+        self.assertEqual(
+            result.completion_statuses,
+            {
+                MissionOutcome.INCOMPLETE: 2,
+                MissionOutcome.INCOMPLETE_CAN_RETURN: 1,
+            },
+        )
 
     def test_daily_groups_local_start_and_unknown_start(self) -> None:
         before = int(datetime(2026, 1, 2, 7, 59, tzinfo=UTC).timestamp())

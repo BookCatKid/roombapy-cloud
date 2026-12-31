@@ -829,6 +829,23 @@ class AndroidExamples(unittest.TestCase):
         )
         self.assertEqual(cancelled.bin_full_time, timedelta(seconds=43632))
 
+    def test_history_classifies_incomplete_runs_without_losing_faults(
+        self,
+    ) -> None:
+        with ZipFile(APK) as apk:
+            for family, number, error in (
+                ("base", 191, 48),
+                ("san_marino", 34, 42),
+            ):
+                data = simulated_maps(apk, family)
+                jobs = parse_mission_history(
+                    data["GetMissionHistory"]["responseBody"]
+                )
+                (job,) = (m for m in jobs if m.number == number)
+                self.assertIs(job.outcome, MissionOutcome.STUCK)
+                self.assertIs(job.completion_status, MissionOutcome.INCOMPLETE)
+                self.assertEqual(present(job.fault).number, error)
+
     def test_history_faults_preserve_final_outcomes(self):
         with ZipFile(APK) as apk:
             for family, expected in (

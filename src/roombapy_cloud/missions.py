@@ -72,6 +72,12 @@ class MissionFlag(IntFlag):
 
 
 class MissionOutcome(StrEnum):
+    """Gateway result or Classic history classification.
+
+    INCOMPLETE_CAN_RETURN describes the historical run. Check current
+    action availability before requesting a new cleaning.
+    """
+
     COMPLETED = "ok"
     CANCELLED = "cncl"
     STUCK = "stuck"
@@ -81,9 +87,17 @@ class MissionOutcome(StrEnum):
     FULL = "full"
     EMPTY = "empty"
     INCOMPLETE = "inc"
+    INCOMPLETE_CAN_RETURN = "incomplete_can_return"
+    UNKNOWN = "unknown"
     DND_END = "dndEnd"
     RETURN_HOME_END = "returnHomeEnd"
     NONE = "none"
+
+    @classmethod
+    def from_report(cls, code: str) -> "MissionOutcome":
+        if code in cls and code != cls.INCOMPLETE_CAN_RETURN:
+            return cls(code)
+        return cls.UNKNOWN
 
 
 class VisitStatus(StrEnum):
@@ -554,6 +568,10 @@ class Mission(_FinishedEvents):
     net_visit_time measures only recorded room and zone visits
     outside interruptions.
 
+    outcome is the gateway result. outcome_code preserves its exact spelling
+    and raw_outcome is the separate firmware result. completion_status
+    applies Classic's history rules to the gateway result and pause ID.
+
     A fault can coexist with a completed outcome. A positive robot pause ID
     takes precedence over dock errors and remains available as error_code.
     Evacuation and teaming reports are None without a supplied history
@@ -577,7 +595,8 @@ class Mission(_FinishedEvents):
     flags: MissionFlag
     initiator: MissionInitiator
     raw_initiator: str = field(repr=False)
-    outcome: MissionOutcome | str
+    outcome: MissionOutcome
+    outcome_code: str = field(repr=False)
     area_sqft: int | None
     dirt_events: int | None
     recharges: int | None
@@ -705,6 +724,23 @@ class Mission(_FinishedEvents):
             if self.evacuation_reports is None
             else bool(self.evacuation_reports)
         )
+
+    @property
+    def completion_status(self) -> MissionOutcome:
+        """Classic's history classification, independent of dock report errors."""
+        if self.outcome is MissionOutcome.INCOMPLETE:
+            return MissionOutcome.INCOMPLETE_CAN_RETURN
+        if self.outcome is not MissionOutcome.UNKNOWN and self.error_code in (
+            17,
+            19,
+            29,
+            32,
+            41,
+            42,
+            48,
+        ):
+            return MissionOutcome.INCOMPLETE
+        return self.outcome
 
     @property
     def duration_minutes(self) -> int:
@@ -2307,9 +2343,6 @@ def parse_mission_history(
             None if by_mission is None else by_mission.get(row["nMssn"], ())
         )
         error = row["pauseId"]
-        outcome = row["done"]
-        if outcome in MissionOutcome:
-            outcome = MissionOutcome(outcome)
         finished = _read_timeline(
             row.get("timeline"), versions, model, robot_id
         )
@@ -2349,7 +2382,8 @@ def parse_mission_history(
                 dirt_events=row.get("dirt"),
                 recharges=row.get("chrgs"),
                 evacuations=row.get("evacs"),
-                outcome=outcome,
+                outcome=MissionOutcome.from_report(row["done"]),
+                outcome_code=row["done"],
                 paused_minutes=row.get("pauseM"),
                 charging_minutes=row.get("chrgM"),
                 **finished,

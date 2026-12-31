@@ -10,11 +10,7 @@ from typing import cast
 
 import httpx
 
-from roombapy_cloud import (
-    MissionOutcome,
-    RoombaCloudClient,
-    RoomVisit,
-)
+from roombapy_cloud import RoombaCloudClient, RoomVisit
 
 
 async def show_history(cloud: RoombaCloudClient) -> None:
@@ -24,13 +20,9 @@ async def show_history(cloud: RoombaCloudClient) -> None:
             robot, resolve_names=True, include_reports=True
         )
         for mission in history:
-            result = mission.outcome
-            if isinstance(result, MissionOutcome):
-                result = result.name.lower()
+            result = mission.completion_status.name.lower().replace("_", " ")
             duration = f"{mission.duration_minutes} min"
-            print(
-                f"  Mission {mission.number} · {result or 'unknown'} · {duration}"
-            )
+            print(f"  Mission {mission.number} · {result} · {duration}")
             if mission.evacuation_reports:
                 print(
                     f"    Evacuation reports · {len(mission.evacuation_reports)}"

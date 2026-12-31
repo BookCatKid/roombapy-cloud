@@ -40,14 +40,18 @@ class MissionHistorySummary:
     """Totals for a supplied history window, with measurement coverage.
 
     Counts distinguish completed, cancelled and other outcomes, including
-    unknown service values. All supplied reports are retained, including
+    unknown service values. unknown_outcomes breaks down UNKNOWN by code.
+    completion_statuses uses Classic's history classifications.
+    All supplied reports are retained, including
     duplicates, as in mission_history(). Timelines describe finished events;
     the running counter and coverage totals do not require a timeline.
     Summed coverage is reported work, not unique physical floor area.
     """
 
     report_count: int
-    outcomes: Mapping[MissionOutcome | str, int] = field(hash=False)
+    outcomes: Mapping[MissionOutcome, int] = field(hash=False)
+    unknown_outcomes: Mapping[str, int] = field(hash=False)
+    completion_statuses: Mapping[MissionOutcome, int] = field(hash=False)
     cleaning_minutes: ReportedTotal[int]
     reported_duration_minutes: ReportedTotal[int]
     paused_minutes: ReportedTotal[int]
@@ -81,6 +85,16 @@ class MissionHistorySummary:
         return cls(
             report_count=len(reports),
             outcomes=MappingProxyType(Counter(m.outcome for m in reports)),
+            unknown_outcomes=MappingProxyType(
+                Counter(
+                    m.outcome_code
+                    for m in reports
+                    if m.outcome is MissionOutcome.UNKNOWN
+                )
+            ),
+            completion_statuses=MappingProxyType(
+                Counter(m.completion_status for m in reports)
+            ),
             cleaning_minutes=_total(m.cleaning_minutes for m in reports),
             reported_duration_minutes=_total(
                 m.reported_duration_minutes for m in reports

@@ -2032,7 +2032,7 @@ class MissionHistory(unittest.TestCase):
             ],
         )
 
-    def test_empty_final_events_and_unknown_outcome(self):
+    def test_empty_final_events_and_unknown_outcome(self) -> None:
         (run,) = parse_mission_history(
             [
                 {
@@ -2045,7 +2045,9 @@ class MissionHistory(unittest.TestCase):
             ]
         )
         self.assertEqual(run.room_visits, ())
-        self.assertEqual(run.outcome, "other")
+        self.assertIs(run.outcome, MissionOutcome.UNKNOWN)
+        self.assertEqual(run.outcome_code, "other")
+        self.assertEqual(run.raw_outcome, "usrEnd")
 
     def test_empty_history(self):
         self.assertEqual(parse_mission_history([]), [])

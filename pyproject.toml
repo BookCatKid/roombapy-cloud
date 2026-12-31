@@ -1,0 +1,63 @@
+[project]
+name = "roombapy-cloud"
+version = "0.1.0b1"
+description = "Async Python client for iRobot Home (Classic) cloud services."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = ["awscrt>=0.38.3", "httpx"]
+license = "LGPL-3.0-only"
+license-files = ["LICENSE"]
+classifiers = ["Development Status :: 4 - Beta", "Framework :: AsyncIO"]
+
+[project.urls]
+Repository = "https://github.com/BookCatKid/roombapy-cloud"
+Issues = "https://github.com/BookCatKid/roombapy-cloud/issues"
+Changelog = "https://github.com/BookCatKid/roombapy-cloud/blob/main/CHANGELOG.md"
+
+[project.scripts]
+roombapy-cloud = "roombapy_cloud.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.15"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.3",
+    "mypy>=1.11,<3",
+    "pyopenssl>=26.5.1",
+    "ruff>=0.17,<0.18",
+    "trustme>=1.2,<2",
+    "websockets>=15,<17",
+]
+
+[tool.ruff]
+line-length = 79
+extend-exclude = [".local"]
+
+[tool.ruff.lint]
+select = [
+    "E4", "E7", "E9", "F", "W", "I", "UP", "B", "ASYNC", "RUF",
+    "C4", "SIM", "PIE", "PERF", "RET", "PTH", "TC",
+]
+ignore = ["ASYNC109"]  # Timeline requests include a caller-selected timeout.
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.mypy]
+mypy_path = "typings"
+strict = true
+files = ["src", "examples"]
+
+[tool.basedpyright]
+include = ["src", "examples", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "recommended"
+failOnWarnings = true
+reportUnusedCallResult = "none"
+
+[[tool.basedpyright.executionEnvironments]]
+root = "tests"
+extraPaths = [".", "src"]
+reportPrivateUsage = "none"

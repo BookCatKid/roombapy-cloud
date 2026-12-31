@@ -1,0 +1,675 @@
+"""Inspect a Classic account without changing robot settings."""
+
+import argparse
+import asyncio
+from collections import Counter
+from collections.abc import Iterable
+from enum import Enum
+from getpass import getpass
+from typing import TYPE_CHECKING
+
+from ._cloud import MAX_HISTORY_REPORTS, HistoryLimit, history_limit
+from .account import AccountRobot
+from .area_history import AreaHistory
+from .commands import AreaType
+from .discovery import normalize_country
+from .estimates import TimeEstimate, estimates_by_area
+from .exceptions import AmbiguousTargetError, RoombaCloudError
+from .missions import IntervalKind, RoomVisit
+from .roomba import RoombaCloudClient
+from .schedules import ScheduleEntry
+
+if TYPE_CHECKING:
+    from .maps import MapVersion
+    from .missions import Mission
+    from .team_status import TeamRun, TeamSnapshot
+
+
+def _measurement(value: int | None, unit: str) -> str:
+    return "unknown" if value is None else f"{value}{unit}"
+
+
+def _limit(text: str) -> HistoryLimit:
+    try:
+        return history_limit(
+            int(text) if text.isascii() and text.isdecimal() else text
+        )
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def _choices(values: Iterable[Enum] | None) -> str:
+    if values is None:
+        return "unknown"
+    return (
+        ", ".join(
+            (item.name or "unknown")
+            .lower()
+            .replace("_", " ")
+            .replace("|", " + ")
+            for item in values
+        )
+        or "none"
+    )
+
+
+def _show_capabilities(robot: AccountRobot) -> None:
+    cap = robot.capabilities
+    for label, supported in (
+        ("Vacuuming", robot.supports_vacuuming),
+        ("Mopping", robot.supports_mopping),
+        ("Mowing", robot.supports_mowing),
+        ("Persistent maps", cap.supports_persistent_maps),
+        ("Cleaning zones", cap.supports_clean_zones),
+        ("Room ordering", cap.supports_room_ordering),
+        ("Skip", cap.supports_skip),
+        ("Mission timeline", cap.supports_mission_timeline),
+        ("Multiple starts per day", cap.supports_multiple_schedules),
+        ("Scheduled preferences", cap.supports_schedule_preferences),
+        ("Smart Clean", cap.supports_smart_clean),
+        ("Teaming", cap.supports_teaming),
+    ):
+        print(
+            f"  {label}  "
+            + {True: "yes", False: "no", None: "unknown"}[supported]
+        )
+    print("  Default pass choices ", _choices(robot.cleaning_pass_options))
+    print("  Per-run pass choices ", _choices(robot.mission_pass_options))
+    print("  Cleaning modes ", _choices(robot.cleaning_mode_options))
+    print("  Suction levels ", _choices(robot.suction_level_options))
+
+
+def _estimate_label(estimate: TimeEstimate) -> str:
+    options: list[str] = []
+    params = estimate.parameters
+    if params:
+        if params.passes:
+            options.append(f"{params.passes.name.lower()} pass")
+        if params.operating_mode is not None:
+            options.append(_choices([params.operating_mode]))
+        if params.vacuum_power:
+            options.append(f"{params.vacuum_power.name.lower()} power")
+    return " ".join([*options, f"{estimate.minutes} min"])
+
+
+async def _show_maps(
+    client: RoombaCloudClient, robot: AccountRobot, show_estimates: bool
+) -> None:
+    supported = robot.capabilities.supports_persistent_maps
+    if supported is not True:
+        print(
+            "  Map support unknown"
+            if supported is None
+            else "  Persistent maps unsupported"
+        )
+        return
+    floors = await client.smart_maps(robot)
+    if not floors:
+        print("  No maps")
+        return
+    estimates = await client.time_estimates(robot) if show_estimates else ()
+    for floor in floors:
+        print(" ", floor.name or "Unnamed map")
+        by_area = estimates_by_area(
+            estimates, robot_id=robot.robot_id, map_id=floor.version.map_id
+        )
+        for label, kind, areas in (
+            ("Rooms", AreaType.ROOM, floor.rooms),
+            ("Zones", AreaType.ZONE, floor.zones),
+            ("Keep-out zones", None, floor.keep_out_zones),
+        ):
+            if show_estimates and kind and areas:
+                print("   ", label)
+                for key, name in areas.items():
+                    variants = by_area.get((kind, key), {})
+                    durations = ", ".join(
+                        _estimate_label(v) for v in variants.values()
+                    )
+                    print(
+                        f"      {name or 'unnamed'}  {durations or 'unknown'}"
+                    )
+            else:
+                names = (
+                    "unknown"
+                    if areas is None
+                    else ", ".join(
+                        name or "unnamed" for name in areas.values()
+                    )
+                )
+                print(f"    {label}  {names or 'none'}")
+
+
+async def _show_schedule(
+    client: RoombaCloudClient, robot: AccountRobot, show_estimates: bool
+) -> None:
+    schedule = await client.schedule(
+        robot, resolve_names=True, include_hold=True
+    )
+    if schedule.entries is None:
+        print("  Schedule unavailable")
+        return
+    if not schedule.entries:
+        print("  No scheduled cleanings")
+        return
+    print(
+        "  Schedule hold ",
+        {True: "on", False: "off", None: "unknown"}[schedule.on_hold],
+    )
+    estimates = await client.time_estimates(robot) if show_estimates else None
+    for entry in schedule.entries:
+        days = ", ".join(day.name.title() for day in sorted(entry.days))
+        stamp = entry.local_time.isoformat(timespec="minutes")
+        frequency = "weekly" if entry.repeats_weekly else "once"
+        switch = "enabled" if entry.enabled else "disabled"
+        line = f"  {days}  {stamp}  {frequency}  {switch}"
+        _print_cleaning(line, entry, estimates)
+
+
+async def _show_upcoming(
+    client: RoombaCloudClient,
+    robot: AccountRobot,
+    show_estimates: bool,
+    check_quiet_hours: bool,
+) -> None:
+    starts = await client.upcoming_cleanings(
+        robot, resolve_names=True, include_quiet_hours=check_quiet_hours
+    )
+    if starts is None:
+        print("  Upcoming times unavailable")
+        return
+    if not starts:
+        print("  No active scheduled cleanings")
+        return
+    estimates = await client.time_estimates(robot) if show_estimates else None
+    for start in starts:
+        stamp = start.starts_at.isoformat(sep=" ", timespec="minutes")
+        frequency = "weekly" if start.entry.repeats_weekly else "once"
+        line = f"  {stamp}  {frequency}"
+        if check_quiet_hours:
+            line += (
+                "  "
+                + {
+                    True: "during quiet hours",
+                    False: "outside quiet hours",
+                    None: "quiet hours unknown",
+                }[start.during_quiet_hours]
+            )
+        _print_cleaning(line, start.entry, estimates)
+
+
+def _print_cleaning(
+    line: str, entry: ScheduleEntry, estimates: list[TimeEstimate] | None
+) -> None:
+    if estimates is not None:
+        line += "  " + _measurement(entry.estimated_minutes(estimates), " min")
+    print(line)
+    if entry.command_details.targets:
+        print(
+            "   ",
+            ", ".join(
+                target.name or "unnamed area"
+                for target in entry.command_details.targets
+            ),
+        )
+
+
+async def _show_timeline(
+    client: RoombaCloudClient, robot: AccountRobot
+) -> None:
+    supported = robot.capabilities.supports_mission_timeline
+    if supported is not True:
+        print(
+            "  Timeline support unknown"
+            if supported is None
+            else "  Timeline unsupported"
+        )
+        return
+    try:
+        timeline = await client.mission_timeline(
+            robot, timeout=15, resolve_names=True, include_estimate=True
+        )
+    except TimeoutError:
+        print("  No timeline reply within 15 seconds")
+        return
+    print(f"  Mission {timeline.number}")
+    if timeline.active_area_command is not None:
+        estimate = timeline.time_estimate
+        remaining = (
+            "updating"
+            if estimate is not None and estimate.updating
+            else _measurement(timeline.estimated_minutes_remaining, " min")
+        )
+        print(f"  Estimated cleaning left  {remaining}")
+    for event in timeline.current_events or ():
+        if event.kind == "plan":
+            continue
+        if event.kind == "fin":
+            print("    Finished")
+            continue
+        label = (
+            event.kind.name.replace("_", " ").capitalize()
+            if isinstance(event.kind, IntervalKind)
+            else event.kind.capitalize()
+        )
+        detail = event.name
+        if event.travel is not None:
+            detail = event.travel.name or event.travel.destination
+        elif event.error_code is not None:
+            detail = str(event.error_code)
+        print(f"    {label}  {detail or ''}".rstrip())
+    plan = timeline.area_plan
+    if plan is None:
+        print("  No remaining area plan reported")
+        return
+    print(
+        "  Remaining areas in order" if plan.ordered else "  Remaining areas"
+    )
+    for area in plan.areas:
+        print(f"    {area.kind.name.title()}  {area.name or 'unnamed'}")
+
+
+async def _show_favorites(
+    client: RoombaCloudClient, show_areas: bool, show_estimates: bool
+) -> None:
+    favorites = await client.favorites(resolve_names=show_areas)
+    if not favorites:
+        print("No favorites")
+        return
+    robots = {}
+    if show_areas or show_estimates:
+        robots = {r.robot_id: r for r in await client.robots()}
+    estimates: dict[str, list[TimeEstimate]] = {}
+    for favorite in favorites:
+        line = favorite.name or "Unnamed favorite"
+        if show_estimates:
+            minutes = None
+            if len(favorite.commands) == 1:
+                robot_id = favorite.commands[0].robot_id
+                if robot_id and robot_id in robots:
+                    if robot_id not in estimates:
+                        estimates[robot_id] = await client.time_estimates(
+                            robots[robot_id]
+                        )
+                    minutes = favorite.estimated_minutes(estimates[robot_id])
+            line += "  " + _measurement(minutes, " min")
+        print(line)
+        if not show_areas:
+            continue
+        for cleaning in favorite.commands:
+            owner = (
+                robots.get(cleaning.robot_id) if cleaning.robot_id else None
+            )
+            print(" ", (owner.name or owner.sku) if owner else "Unknown robot")
+            if cleaning.select_all and not cleaning.targets:
+                print("    Whole home")
+            for area in cleaning.targets or ():
+                label = (
+                    area.kind.name.title()
+                    if isinstance(area.kind, AreaType)
+                    else "Area"
+                )
+                print(f"    {label}  {area.name or 'unnamed'}")
+
+
+def _show_area_summary(history: AreaHistory) -> None:
+    print(
+        f"  Reports {history.report_count}  "
+        + f"Missing timelines {history.missing_timelines}"
+    )
+    revisions: dict[MapVersion, int] = {}
+    for area in history.areas:
+        revision = revisions.setdefault(area.version, len(revisions) + 1)
+        outcomes = Counter(
+            visit.status.value if visit.status else "unknown"
+            for visit in area.visits
+        )
+        counts = ", ".join(f"{n} {status}" for status, n in outcomes.items())
+        print(
+            f"    Map revision {revision}  {area.kind.name.title()}  "
+            + f"{area.name or 'unnamed'}  {area.net_visit_time}  {counts}"
+        )
+
+
+def _mission_summary(mission: "Mission") -> str:
+    start = mission.started_at
+    stamp = start.isoformat() if start else "unknown start"
+    duration = _measurement(mission.cleaning_minutes, " min")
+    return f"{stamp}  {duration}"
+
+
+async def _show_history(
+    client: RoombaCloudClient,
+    robot: AccountRobot,
+    limit: HistoryLimit,
+    show_areas: bool,
+) -> None:
+    for mission in await client.mission_history(
+        robot,
+        limit=limit,
+        resolve_names="historical" if show_areas else False,
+    ):
+        print(f"  {_mission_summary(mission)}")
+        if not show_areas:
+            continue
+        if mission.visits is None:
+            print("    No visit timeline reported")
+        elif not mission.visits:
+            print("    No room or zone visits reported")
+        else:
+            for visit in mission.visits:
+                label = "Room" if isinstance(visit, RoomVisit) else "Zone"
+                status = visit.status.value if visit.status else "unknown"
+                print(
+                    f"    {label}  {visit.name or 'unnamed'}  {visit.net_elapsed}  {status}"
+                )
+
+
+def _show_team_run(run: "TeamRun") -> None:
+    print(
+        f"  {run.report.status}  {_measurement(run.cleaning_minutes, ' min')}"
+    )
+    if run.report.details:
+        print("    " + ", ".join(run.report.details))
+    for label, robot, matches in (
+        ("Vacuum", run.vacuum, run.vacuum_missions),
+        ("Mop", run.mop, run.mop_missions),
+    ):
+        name = (robot.name or robot.sku) if robot else "unavailable"
+        print(f"    {label}  {name}")
+        if matches is None:
+            print("      No mission reference or account robot")
+        elif not matches:
+            print("      No match in this history window")
+        else:
+            for mission in matches:
+                print(f"      {_mission_summary(mission)}")
+
+
+def _show_pair(vacuum: AccountRobot, mop: AccountRobot) -> None:
+    print(
+        f"Vacuum  {vacuum.name or vacuum.sku}  then mop  {mop.name or mop.sku}"
+    )
+
+
+def _show_team_status(team: "TeamSnapshot") -> None:
+    verdict = {True: "yes", False: "no", None: "unknown"}
+    print(f"  Primary idle and ready  {verdict[team.primary_ready]}")
+    print(f"  Matching team IDs  {verdict[team.matching_team_ids]}")
+    for label, state, connection in (
+        ("Vacuum", team.vacuum_state, team.vacuum_connection),
+        ("Mop", team.mop_state, team.mop_connection),
+    ):
+        connected = connection.connected if connection else None
+        print(
+            f"  {label}  {state.timestamp.isoformat()}  "
+            + f"Connected  {verdict[connected]}"
+        )
+        event = state.teaming
+        if event is not None:
+            stamp = event.reported_at
+            print(
+                f"    {event.status or 'unknown'}  "
+                + f"{stamp.isoformat() if stamp else 'unknown time'}  "
+                + f"Active at snapshot  {verdict[state.teaming_in_progress]}"
+            )
+
+
+async def _show(
+    client: RoombaCloudClient,
+    command: str,
+    *,
+    limit: HistoryLimit = MAX_HISTORY_REPORTS,
+    show_areas: bool = False,
+    area_summary: bool = False,
+    show_estimates: bool = False,
+    check_quiet_hours: bool = False,
+    show_status: bool = False,
+    team_history: str | None = None,
+    alerts_only: bool = False,
+) -> None:
+    async with client:
+        if command == "teams":
+            if team_history is not None:
+                try:
+                    robot = await client.resolve_robot(team_history)
+                except AmbiguousTargetError as exc:
+                    raise SystemExit(
+                        "Team history requires a unique robot name; "
+                        + f"{len(exc.candidates)} robots match"
+                    ) from None
+                except ValueError:
+                    raise SystemExit(
+                        "Team history requires a unique robot name"
+                    ) from None
+                if robot.capabilities.supports_teaming is False:
+                    raise SystemExit("This robot does not support teaming")
+                runs = await client.team_history(robot, limit=limit)
+                if not runs:
+                    print("No team runs reported")
+                for run in runs:
+                    _show_team_run(run)
+                return
+            if show_status:
+                reports = await client.team_statuses()
+                for report in reports:
+                    _show_pair(report.vacuum, report.mop)
+                    _show_team_status(report)
+                found = bool(reports)
+            else:
+                pairs = await client.teaming_pairs()
+                for vacuum, mop in pairs:
+                    _show_pair(vacuum, mop)
+                found = bool(pairs)
+            if not found:
+                print("No confirmed vacuum and mop pairs")
+            return
+        if command == "favorites":
+            await _show_favorites(client, show_areas, show_estimates)
+            return
+
+        for robot in await client.robots():
+            print(robot.name or "Unnamed robot", robot.sku)
+            if command == "capabilities":
+                _show_capabilities(robot)
+            elif command == "history" and area_summary:
+                _show_area_summary(
+                    await client.area_history(
+                        robot, limit=limit, resolve_names="historical"
+                    )
+                )
+            elif command == "history":
+                await _show_history(client, robot, limit, show_areas)
+            elif command == "maps":
+                await _show_maps(client, robot, show_estimates)
+            elif command == "timeline":
+                await _show_timeline(client, robot)
+            elif command == "schedule":
+                await _show_schedule(client, robot, show_estimates)
+            elif command == "upcoming":
+                await _show_upcoming(
+                    client, robot, show_estimates, check_quiet_hours
+                )
+            elif command == "state":
+                state = await client.state(robot)
+                print("  Battery", _measurement(state.battery_percent, "%"))
+                if state.mission and state.mission.phase:
+                    print("  Phase", state.mission.phase)
+                if state.dock is not None:
+                    commands = state.dock.supported_commands
+                    print(
+                        "  Dock commands ",
+                        _choices(
+                            None
+                            if commands is None
+                            else sorted(commands, key=lambda c: c.name)
+                        ),
+                    )
+            elif command == "lifetime":
+                totals = await client.lifetime(robot)
+                print(
+                    "  Runtime", _measurement(totals.runtime_minutes, " min")
+                )
+                print("  Jobs", _measurement(totals.cleaning_jobs, ""))
+                print("  Area", _measurement(totals.area_sqft, " ft²"))
+            elif command == "maintenance" and alerts_only:
+                alerts = await client.maintenance_alerts(robot)
+                if not alerts:
+                    print("  No critical counters reported")
+                for alert in alerts:
+                    life = alert.life
+                    location = alert.location or "unknown location"
+                    name = alert.name or (
+                        "Multiple matches" if alert.parts else "Unlisted part"
+                    )
+                    remaining = _measurement(life.remaining, f" {life.unit}")
+                    print(
+                        f"  {name}  {location}  counter {life.counter}  remaining {remaining}"
+                    )
+            elif command == "maintenance":
+                parts = await client.maintenance_parts(
+                    robot, include_life=True
+                )
+                if not parts:
+                    print("  No maintenance parts")
+                for part in parts:
+                    health = part.life.health.value if part.life else "unknown"
+                    print(f"  {part.name}  {health}")
+
+
+class _Arguments(argparse.Namespace):
+    def __init__(self) -> None:
+        super().__init__()
+        self.command: str
+        self.country: str | None
+        self.limit: HistoryLimit | None
+        self.area_summary: bool
+        self.areas: bool
+        self.estimates: bool
+        self.quiet_hours: bool
+        self.alerts: bool
+        self.history: str | None
+        self.status: bool
+
+
+def main() -> None:
+    """Prompt for credentials without putting the password in shell history."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "command",
+        choices=(
+            "robots",
+            "capabilities",
+            "teams",
+            "history",
+            "timeline",
+            "maps",
+            "favorites",
+            "schedule",
+            "upcoming",
+            "state",
+            "lifetime",
+            "maintenance",
+        ),
+    )
+    parser.add_argument(
+        "--country",
+        type=normalize_country,
+        help="Override the system country code",
+    )
+    parser.add_argument(
+        "--limit",
+        type=_limit,
+        help=(
+            f"Reports per robot (1 to {MAX_HISTORY_REPORTS}, default "
+            f"{MAX_HISTORY_REPORTS}), past_year or app_default"
+        ),
+    )
+    areas = parser.add_mutually_exclusive_group()
+    areas.add_argument(
+        "--area-summary",
+        action="store_true",
+        help="Summarize visits by room or zone. May fetch one map per revision.",
+    )
+    areas.add_argument(
+        "--areas",
+        action="store_true",
+        help="Show favorite targets or history visits with net times. History may fetch one map per revision.",
+    )
+    parser.add_argument(
+        "--estimates",
+        action="store_true",
+        help="Show estimated cleaning minutes for mapped areas, favorites or schedules.",
+    )
+    parser.add_argument(
+        "--quiet-hours",
+        action="store_true",
+        help="Check upcoming starts against household Do Not Disturb periods.",
+    )
+    parser.add_argument(
+        "--alerts",
+        action="store_true",
+        help="Show critical maintenance counters, including unlisted parts.",
+    )
+    teams = parser.add_mutually_exclusive_group()
+    teams.add_argument(
+        "--history",
+        metavar="NAME",
+        help="Show both sides of team runs for a robot by exact name.",
+    )
+    teams.add_argument(
+        "--status",
+        action="store_true",
+        help="Read the latest gateway reports for each robot in a supported pair.",
+    )
+    args = parser.parse_args(namespace=_Arguments())
+    if args.alerts and args.command != "maintenance":
+        parser.error("--alerts requires maintenance")
+    if args.history is not None and args.command != "teams":
+        parser.error("--history requires teams")
+    if args.status and args.command != "teams":
+        parser.error("--status requires teams")
+    if args.quiet_hours and args.command != "upcoming":
+        parser.error("--quiet-hours requires upcoming")
+    if args.estimates and args.command not in (
+        "maps",
+        "favorites",
+        "schedule",
+        "upcoming",
+    ):
+        parser.error(
+            "--estimates requires maps, favorites, schedule or upcoming"
+        )
+    if args.area_summary and args.command != "history":
+        parser.error("--area-summary requires history")
+    if args.areas and args.command not in ("favorites", "history"):
+        parser.error("--areas is only available for favorites and history")
+    if args.limit is None:
+        args.limit = MAX_HISTORY_REPORTS
+    elif args.command != "history" and args.history is None:
+        parser.error("--limit requires history or teams --history")
+    email = input("Email: ").strip()
+    password = getpass("Password: ")
+    if not email or not password:
+        parser.error("Email and password are required")
+    client = RoombaCloudClient(email, password, country_code=args.country)
+    try:
+        asyncio.run(
+            _show(
+                client,
+                args.command,
+                limit=args.limit,
+                show_areas=args.areas,
+                area_summary=args.area_summary,
+                show_estimates=args.estimates,
+                check_quiet_hours=args.quiet_hours,
+                show_status=args.status,
+                team_history=args.history,
+                alerts_only=args.alerts,
+            )
+        )
+    except RoombaCloudError as exc:
+        parser.exit(1, f"{exc}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,276 @@
+"""Constructed Classic notification center events."""
+
+import unittest
+from calendar import Day
+from datetime import UTC, datetime, time
+
+import httpx
+
+from roombapy_cloud._cloud import Gateway
+from roombapy_cloud.account import parse_account_robots
+from roombapy_cloud.notifications import (
+    NotificationEvent,
+    NotificationFlag,
+    NotificationKind,
+    NotificationState,
+    RecommendationDayScore,
+    RecommendationRegion,
+    parse_notifications,
+)
+from roombapy_cloud.surveys import SurveyRecord, SurveyReference, parse_survey
+from tests.assertions import present
+
+
+def event(kind: str = "Notification", flags: int = 0) -> NotificationEvent:
+    return {
+        "robot_id": "unit",
+        "event_id": "private-id",
+        "event_type": "HKC",
+        "start_time": 60,
+        "event_state": flags,
+        "event_details": {
+            "details_type": kind,
+            "details_content_id": 7,
+            "details_content_version": 2,
+            "details_content": {
+                "headline_text": "private headline",
+                "category_title_id": "category",
+                "action_payload": [
+                    {"content_text_id": "body", "display_order": 0}
+                ],
+            },
+        },
+    }
+
+
+def region(
+    room: str, day: str, seconds: float | None, score: float | None
+) -> RecommendationRegion:
+    week: dict[str, RecommendationDayScore] = {
+        name: {"start_time": None, "score": None}
+        for name in ("Mon", "Tue", "Wed", "Thur", "Fri", "Sat", "Sun")
+    }
+    week[day] = {"start_time": seconds, "score": score}
+    return {
+        "region_id": room,
+        "pmap_id": "floor",
+        "pmapv_id": "rev",
+        "schedule": week,
+    }
+
+
+def schedule_event(regions: list[RecommendationRegion]) -> NotificationEvent:
+    row = event("SmartScheduleRecommendation")
+    row["event_details"]["details_content"].update(
+        {
+            "action_payload": [{"numberOfSchedulesToDisplay": "2"}],
+            "schedulingVersion": "2.0",
+            "timezone": "Europe/Paris",
+            "recommendedSchedule": {"regions": regions},
+        }
+    )
+    return row
+
+
+class Notifications(unittest.TestCase):
+    def test_resolved_state_and_read_bit_are_independent(self):
+        for kind, flags, expected in (
+            ("Notification", 0, NotificationState.UNREAD),
+            ("Notification", 2, NotificationState.READ),
+            ("Notification", 8 | 2, NotificationState.FEEDBACK_SUBMITTED),
+            ("Notification", 1 | 8, NotificationState.DISMISSED),
+            ("Notification", 4, NotificationState.DISMISSED),
+            ("NpsSurvey", 8, NotificationState.DISMISSED),
+            ("BetaSurvey", 8, NotificationState.DISMISSED),
+            ("MissionSurvey", 8, NotificationState.DISMISSED),
+            ("MapRecommendation", 16, NotificationState.DISMISSED),
+            ("Notification", 16, NotificationState.UNREAD),
+        ):
+            with self.subTest(kind=kind, flags=flags):
+                (item,) = parse_notifications(
+                    {"events": [event(kind, flags)]}, robot_id="unit"
+                )
+                self.assertIs(item.state, expected)
+                self.assertIs(item.is_read, bool(flags & 2))
+
+    def test_distinct_events_preserve_content_and_service_order(self):
+        first = event("Future", 128 | 1024)
+        second: NotificationEvent = {
+            **event(),
+            "event_id": "next",
+            "start_time": 10,
+        }
+        items = parse_notifications(
+            {"events": [first, second]}, robot_id="unit"
+        )
+        self.assertEqual([i.event_id for i in items], ["private-id", "next"])
+        first_notice, second_notice = items
+        self.assertEqual(first_notice.kind, "Future")
+        self.assertIn(NotificationFlag.HIGH_PRIORITY, first_notice.flags)
+        self.assertEqual(int(first_notice.flags), 1152)
+        self.assertIs(second_notice.kind, NotificationKind.NOTIFICATION)
+        self.assertEqual(
+            first_notice.starts_at, datetime(1970, 1, 1, 0, 1, tzinfo=UTC)
+        )
+        self.assertIsNone(first_notice.ends_at)
+        self.assertEqual(first_notice.headline, "private headline")
+        self.assertIsNone(first_notice.category)
+        self.assertEqual(first_notice.category_id, "category")
+        self.assertEqual(first_notice.content[0].text_id, "body")
+        self.assertEqual(first_notice.content[0].display_order, 0)
+        self.assertNotIn("private", repr(items))
+
+    def test_schedule_selects_highest_scores_across_rooms_without_shifting_local_time(
+        self,
+    ):
+        row = schedule_event(
+            [
+                region("3", "Sat", 900, 2),
+                region("7", "Sun", 0, 5),
+                region("1", "Tue", 85500, 4),
+            ]
+        )
+        (item,) = parse_notifications({"events": [row]}, robot_id="unit")
+        first, second = present(item.schedule_recommendation).suggestions
+        self.assertEqual(
+            (first.room_id, first.day, first.local_time),
+            ("7", Day.SUNDAY, time(0)),
+        )
+        self.assertEqual(
+            (second.room_id, second.day, second.local_time),
+            ("1", Day.TUESDAY, time(23, 45)),
+        )
+        self.assertEqual((first.map_id, first.version_id), ("floor", "rev"))
+
+    def test_unusable_schedules_preserve_the_notification(self):
+        partial = region("7", "Sat", 900, 2)
+        assert "schedule" in partial
+        del partial["schedule"]["Tue"]
+        for invalid in (
+            partial,
+            region("7", "Sat", 900, None),
+            region("7", "Sat", 900, 0),
+            region("7", "Sat", 600, 2),
+            region("7", "Sat", 86400, 2),
+        ):
+            row = schedule_event([region("1", "Wed", 3600, 3), invalid])
+            with self.subTest(invalid=invalid):
+                (item,) = parse_notifications(
+                    {"events": [row]}, robot_id="unit"
+                )
+                self.assertEqual(item.headline, "private headline")
+                self.assertIsNone(item.schedule_recommendation)
+
+    def test_null_action_payload_keeps_notification_and_survey(self):
+        row = event()
+        content = row["event_details"]["details_content"]
+        content["action_payload"] = None
+        content["responses"] = [
+            {"response_type": "Survey", "survey_id": "one"}
+        ]
+        (notice,) = parse_notifications({"events": [row]}, robot_id="unit")
+        self.assertEqual(notice.content, ())
+        self.assertEqual(notice.headline, "private headline")
+        self.assertEqual(notice.surveys[0].survey_id, "one")
+
+    def test_empty_events(self):
+        self.assertEqual(
+            parse_notifications({"events": []}, robot_id="unit"), []
+        )
+
+
+class Surveys(unittest.IsolatedAsyncioTestCase):
+    async def test_read_survey_uses_event_and_survey_ids(self):
+        row = event()
+        row["event_id"] = "evt&1"
+        row["event_details"]["details_content"]["responses"] = [
+            {"response_type": "Survey", "survey_id": "first/one"},
+            {"response_type": "Survey", "survey_id": "second"},
+        ]
+        (notification,) = parse_notifications(
+            {"events": [row]}, robot_id="unit"
+        )
+        first, second = notification.surveys
+        self.assertEqual(second.survey_id, "second")
+        self.assertNotIn("first/one", repr(first))
+        (robot,) = parse_account_robots(
+            {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
+        )
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            self.assertEqual(request.method, "GET")
+            self.assertEqual(
+                request.url.raw_path,
+                b"/v1/insights/surveys/first%2Fone?event_id=evt%261",
+            )
+            return httpx.Response(
+                200,
+                json={
+                    "survey_id": "first/one",
+                    "event_id": "evt&1",
+                    "questions": [
+                        {
+                            "question_id": "q",
+                            "question_type": "rating_nps",
+                            "value": "Rate the result",
+                            "answers": [
+                                {
+                                    "answer_id": "score",
+                                    "answer_type": "rating",
+                                    "min_value": 0,
+                                    "max_value": 10,
+                                }
+                            ],
+                        },
+                        {
+                            "question_id": "q2",
+                            "question_type": "radio",
+                            "value": "Choose",
+                            "answers": [
+                                {
+                                    "answer_id": "yes",
+                                    "answer_type": "text",
+                                    "value": "Yes",
+                                },
+                                {
+                                    "answer_id": "no",
+                                    "answer_type": "text",
+                                    "value": "No",
+                                },
+                            ],
+                        },
+                    ],
+                },
+            )
+
+        async with httpx.AsyncClient(
+            base_url="https://gateway.example",
+            transport=httpx.MockTransport(respond),
+        ) as http:
+            cloud = Gateway(http, app_id="demo")
+            with self.assertRaisesRegex(ValueError, "another robot"):
+                await cloud.survey(
+                    robot, SurveyReference("other", "event", "survey")
+                )
+            survey = await cloud.survey(robot, first)
+        rating, choice = survey.questions
+        self.assertEqual(survey.reference, first)
+        self.assertEqual(
+            (rating.answers[0].minimum, rating.answers[0].maximum), (0, 10)
+        )
+        self.assertEqual(
+            [answer.value for answer in choice.answers], ["Yes", "No"]
+        )
+        self.assertNotIn("Rate the result", repr(survey))
+
+    def test_survey_response_cannot_switch_event_or_survey(self):
+        reference = SurveyReference("unit", "event", "one")
+        data: SurveyRecord = {"survey_id": "one", "questions": []}
+        self.assertEqual(parse_survey(data, reference=reference).questions, ())
+        for change in ({"event_id": "other"}, {"survey_id": "other"}):
+            self.assertRaises(
+                ValueError,
+                parse_survey,
+                {**data, **change},
+                reference=reference,
+            )

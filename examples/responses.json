@@ -1,0 +1,120 @@
+{
+  "/v1/discover/endpoints": {
+    "gigya": {"api_key": "demo", "datacenter_domain": "us1.gigya.com"},
+    "current_deployment": "demo",
+    "deployments": {
+      "demo": {
+        "awsRegion": "us-east-1",
+        "httpBase": "https://public.example",
+        "httpBaseAuth": "https://private.example"
+      }
+    }
+  },
+  "/accounts.login": {
+    "errorCode": 0,
+    "UID": "demo-user",
+    "UIDSignature": "demo-only",
+    "signatureTimestamp": 1700000000
+  },
+  "/v2/login": {
+    "credentials": {
+      "AccessKeyId": "synthetic",
+      "SecretKey": "demo-only",
+      "SessionToken": "demo-only",
+      "CognitoId": "demo-user",
+      "Expiration": "2099-01-01T00:00:00+0000"
+    },
+    "robots": {
+      "downstairs": {
+        "name": "Downstairs",
+        "sku": "i710020",
+        "password": "dummy",
+        "svcDeplId": "demo",
+        "cap": {"maps": 3, "pmaps": 5, "team": 1}
+      },
+      "upstairs": {
+        "name": "Upstairs",
+        "sku": "R980020",
+        "password": "dummy",
+        "svcDeplId": "demo",
+        "cap": {"maps": 1}
+      }
+    }
+  },
+  "/v1/evachistory": {
+    "EvacReports": [
+      {
+        "robotId": "downstairs",
+        "nMssn": 42,
+      "timestamp": 1700000840,
+      "doneM": 0,
+      "flags": 0,
+      "initiator": "manual",
+      "pauseId": 0,
+        "dockId": "base",
+        "dockVer": "example",
+        "dockSku": "4816446",
+        "evacType": "example",
+        "state": 0,
+        "timestamp": 1700000840,
+        "full": false,
+        "fullTransition": false
+      }
+    ]
+  },
+  "/v1/downstairs/team/report": {
+    "report": [
+      {
+        "team_id": "demo-team",
+        "primary_robot_id": "downstairs",
+        "primary_nMssn": 42,
+        "teaming_state": "Failure:SecondaryNoComms"
+      }
+    ]
+  },
+  "/v1/downstairs/pmaps": [
+    {
+      "pmap_id": "floor",
+      "active_pmapv_id": "revision",
+      "active_pmapv_details": {
+        "regions": [{"id": "3", "name": "Kitchen"}],
+        "zones": [{"id": "3", "name": "Table"}]
+      }
+    }
+  ],
+  "/v1/downstairs/missionhistory": [
+    {
+      "nMssn": 42,
+      "timestamp": 1700000840,
+      "doneM": 0,
+      "flags": 0,
+      "initiator": "manual",
+      "pauseId": 0,
+      "startTime": 1700000000,
+      "done": "ok",
+      "done_raw": "ok",
+      "dockedAtStart": true,
+      "durationM": 14,
+      "softwareVer": "example",
+      "runM": 12,
+      "pauseM": 2,
+      "chrgM": 0,
+      "timeline": {
+        "finEvents": [
+          {
+            "type": "room", "ts": 1700000000, "ets": 1700000600,
+            "room": {"pmapId": "floor", "pmapvId": "revision", "rid": "3", "status": 0, "passCount": 1}
+          },
+          {"type": "pause", "ts": 1700000120, "ets": 1700000240},
+          {
+            "type": "zone", "ts": 1700000600, "ets": 1700000840,
+            "zone": {"pmapId": "floor", "pmapvId": "revision", "zid": "3", "status": 0, "passCount": 1}
+          }
+        ]
+      }
+    }
+  ],
+  "/v1/upstairs/missionhistory": [
+    {"nMssn": 7, "timestamp": 1700000000, "doneM": 0, "flags": 0, "initiator": "manual", "pauseId": 0, "startTime": 1700000000, "done": "cncl", "done_raw": "usrEnd", "dockedAtStart": true, "durationM": 0, "softwareVer": "example", "runM": 0, "pauseM": 0, "chrgM": 0}
+  ]
+}

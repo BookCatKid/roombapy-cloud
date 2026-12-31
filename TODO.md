@@ -16,7 +16,6 @@
 
 ## Mission controls and preferences
 
-- [ ] Extend precise no-wait and timed return types to favorite starts, room and area cleaning, prepared selections and individual setting methods. Keep scheduled selections distinct from immediate starts.
 - [ ] Trace mid-mission changes to remaining rooms, add/remove targets, repeat an area, end a run and return home. Check command availability by phase and distinguish skip from editing.
 - [ ] Verify application flows for retrying missed areas or repeating a previous cleaning. Build new validated commands from supported options. Never replay history payloads.
 - [ ] Check guided mapping, additional training, cleaning during learning, map setup and interrupted learning on single-map and multi-map robots. Protect persistent settings from implicit changes.
@@ -81,7 +80,6 @@
 - [ ] Check Braava m6, Combo variants and supported integrated wash/refill/dry docks against the capabilities each actually reports. Include a robot without a dock and one with replaced hardware.
 - [ ] Test multi-robot accounts with identical names, repeated mission numbers, overlapping room and zone IDs, shared maps, different time zones and separate deployments or broker groups.
 - [ ] Verify regional discovery and localization in North America, Europe, Asia-Pacific and China where accounts are available. Check country override, missing locale, localized catalogs and robot endpoints distinct from account endpoints.
-- [ ] Leave Prime/V4 products outside scope. Resolve the [family identification leads](#research-leads) before claiming ambiguous model support.
 
 ## Transport and behavior
 
@@ -97,8 +95,6 @@
 ## Research leads
 
 - [ ] Continue Classic MQTT and cloud compatibility research by family when features or discrepancies arise; compare the relevant behavior with the active app.
-- [ ] Map Laredo, Hertz, Elektra and Eva app types to firmware evidence. Check whether Trident appears outside the SKU classifier.
-- [ ] Resolve Essential 2 family dispatch, x010020 Topaz versus Stingray, R111840 and the Wichita beta. Compare older app versions where current dispatch differs.
 - [ ] Revisit operating-mode statistics if new app or gateway evidence emerges.
 - [ ] Establish the meaning of Classic navigation statistics and cleaning rates only if the original app, firmware or real reports establish their fields and units.
 - [ ] Resolve diagnostic disconnect reasons, update-time units and mop/travel status semantics before exposing named interpretations.

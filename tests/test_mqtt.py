@@ -7,7 +7,6 @@ import io
 import json
 import shutil
 import socket
-import tempfile
 import unittest
 from calendar import Day
 from contextlib import aclosing, redirect_stdout
@@ -127,11 +126,9 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             sock.bind((HOST, 0))
             port = cast("object", sock.getsockname()[1])
             assert isinstance(port, int)
-        directory = self.enterContext(tempfile.TemporaryDirectory())
-        config = Path(directory) / "mosquitto.conf"
-        config.write_text(f"listener {port} {HOST}\nallow_anonymous true\n")
+        # Mosquitto 2.0+ binds command-line listeners to loopback only.
         self.process = await asyncio.create_subprocess_exec(
-            "mosquitto", "-c", str(config), stderr=asyncio.subprocess.PIPE
+            "mosquitto", "-p", str(port), stderr=asyncio.subprocess.PIPE
         )
         self.addAsyncCleanup(self.stop_broker)
         startup: list[str] = []

@@ -110,7 +110,7 @@ Run `roombapy-cloud --help` for all options. The CLI reads data; write operation
 
 Contributions and bug reports are welcome, particularly from people testing other Classic robots. Please include your model, firmware, account region, what happened and redacted logs. Never post credentials, tokens, serial numbers or private map data.
 
-With [uv](https://docs.astral.sh/uv/) and [Mosquitto](https://mosquitto.org/) installed, run:
+With [uv](https://docs.astral.sh/uv/) and [Mosquitto 2.0 or later](https://mosquitto.org/) installed, run:
 
 ```sh
 uv sync --locked

@@ -61,7 +61,6 @@
 
 ## Optional capabilities
 
-- [ ] Add offline floor summaries keyed by exact map revisions; retain independent report counts and net visit times for overlapping areas.
 - [ ] Compare estimates with observed durations for the same robot, revision, mode and options. Expose confidence, sample count and incomplete coverage instead of promising an exact finish time.
 - [ ] Offer opt-in map exports from typed geometry, including vector outlines, floor layers and mission overlays with explicit units, origin and transforms. Keep rendering dependencies optional and private annotations out by default.
 - [ ] Add portable JSON or CSV exports of normalized mission, area, lifetime and parts results. Define round trips for UTC times, local schedules, durations, unknown enum values and absent data.

@@ -101,6 +101,10 @@ class AreaHistories(unittest.TestCase):
         self.assertEqual(kitchen.net_visit_time, timedelta(seconds=85))
         self.assertEqual(table.net_visit_time, timedelta(seconds=35))
         self.assertEqual(result.net_visit_time, timedelta(seconds=85))
+        (floor,) = result.floors
+        self.assertEqual(floor.report_count, 2)
+        self.assertEqual(floor.areas, (kitchen, table))
+        self.assertEqual(floor.net_visit_time, timedelta(seconds=85))
 
     def test_revision_scope_duplicates_and_robot_ownership(self) -> None:
         def record(version: str) -> HistoryRecord:
@@ -132,6 +136,14 @@ class AreaHistories(unittest.TestCase):
             {"first": 2, "second": 1},
         )
         self.assertEqual(result.net_visit_time, timedelta(seconds=12))
+        self.assertEqual(
+            {f.version.version_id: f.report_count for f in result.floors},
+            {"first": 2, "second": 1},
+        )
+        self.assertEqual(
+            {f.version.version_id: f.net_visit_time for f in result.floors},
+            {"first": timedelta(seconds=8), "second": timedelta(seconds=4)},
+        )
         self.assertTrue(all(r.last_completed_at is None for r in result.rooms))
         with self.assertRaises(ValueError):
             AreaHistory.from_missions(
@@ -154,6 +166,7 @@ class AreaHistories(unittest.TestCase):
         self.assertEqual(result.missing_timelines, 1)
         self.assertIsNone(result.net_visit_time)
         self.assertEqual(result.areas, ())
+        self.assertEqual(result.floors, ())
         self.assertEqual(
             AreaHistory.from_missions(reports[:1]).net_visit_time, timedelta()
         )

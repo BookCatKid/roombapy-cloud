@@ -98,7 +98,8 @@ for day, totals in summarize_missions_by_day(
 Whole reports are assigned to their local start day; an unknown start
 is grouped under `None`. Area and time totals include reported values
 from all outcomes, including interrupted runs. Use `area_history()`
-for per-room and per-zone summaries tied to exact map revisions.
+for per-room, per-zone and per-floor summaries tied to exact map revisions.
+The `floors` results count overlapping visits only once on each revision.
 
 ### Maps and schedules
 

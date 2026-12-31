@@ -52,6 +52,21 @@ class AreaSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class FloorSummary:
+    """Observed visits on one exact map revision.
+
+    Each report contributes once to report_count. Overlapping room and zone
+    visits count once in net_visit_time, which need not equal the sum of the
+    individual area times. Missing timelines cannot be attributed to a floor.
+    """
+
+    version: MapVersion
+    report_count: int
+    areas: tuple[AreaSummary, ...]
+    net_visit_time: timedelta
+
+
+@dataclass(frozen=True, slots=True)
 class AreaHistory:
     """A single robot's report window in first-seen area order.
 
@@ -64,6 +79,7 @@ class AreaHistory:
     missing_timelines: int
     areas: tuple[AreaSummary, ...]
     net_visit_time: timedelta | None
+    floors: tuple[FloorSummary, ...] = field(default=(), kw_only=True)
 
     @property
     def rooms(self) -> tuple[AreaSummary, ...]:
@@ -77,6 +93,7 @@ class AreaHistory:
     def from_missions(cls, missions: Iterable[Mission]) -> "AreaHistory":
         """Summarize previously fetched missions without further cloud reads."""
         grouped: dict[_AreaKey, list[list[_Visit]]] = {}
+        floor_groups: dict[MapVersion, list[list[_Visit]]] = {}
         reports = missing = 0
         total = timedelta()
         robot_id = None
@@ -90,6 +107,7 @@ class AreaHistory:
                 continue
             total += net_visit_time(mission.visits)
             current: dict[_AreaKey, list[_Visit]] = {}
+            floor_visits: dict[MapVersion, list[_Visit]] = {}
             for visit in mission.visits:
                 kind = (
                     AreaType.ROOM
@@ -98,8 +116,11 @@ class AreaHistory:
                 )
                 key = visit.version, kind, visit.area_id
                 current.setdefault(key, []).append(visit)
+                floor_visits.setdefault(visit.version, []).append(visit)
             for key, visits in current.items():
                 grouped.setdefault(key, []).append(visits)
+            for version, visits in floor_visits.items():
+                floor_groups.setdefault(version, []).append(visits)
 
         areas: list[AreaSummary] = []
         for (version, kind, area_id), groups in grouped.items():
@@ -119,4 +140,22 @@ class AreaHistory:
                     ),
                 )
             )
-        return cls(reports, missing, tuple(areas), None if missing else total)
+        areas_by_version: dict[MapVersion, list[AreaSummary]] = {}
+        for area in areas:
+            areas_by_version.setdefault(area.version, []).append(area)
+        floors = tuple(
+            FloorSummary(
+                version,
+                len(groups),
+                tuple(areas_by_version[version]),
+                sum((net_visit_time(group) for group in groups), timedelta()),
+            )
+            for version, groups in floor_groups.items()
+        )
+        return cls(
+            reports,
+            missing,
+            tuple(areas),
+            None if missing else total,
+            floors=floors,
+        )

@@ -53,6 +53,7 @@ from .jobs import CurrentJob, JobOptions, JobTargetOptions
 from .lights import ChargingLightPattern
 from .login import AppInfo, GigyaIdentity
 from .maintenance import MaintenanceAlert, MaintenancePart, PartLife
+from .map_differences import compare_map_revisions
 from .maps import (
     MapVersion,
     Room,
@@ -214,6 +215,7 @@ __all__ = [
     "VisitStatus",
     "Zone",
     "ZoneVisit",
+    "compare_map_revisions",
     "join_mission_details",
     "join_mission_run",
     "match_mission_history",

@@ -114,6 +114,10 @@ for entry in schedule.entries or ():
     print(entry.days, entry.local_time, entry.enabled)
 ```
 
+To compare old and new saved map geometry from the same robot and floor,
+use `compare_map_revisions(old.floor, new.floor)`. Unmatched IDs are reported
+without guessing which old room became a new one. Missing layers stay unknown.
+
 Schedule times are local to the robot. The enabled flag is separate from the global schedule hold. The library keeps unknown values distinct from known empty lists, disabled settings and zero measurements.
 
 ### Control a robot

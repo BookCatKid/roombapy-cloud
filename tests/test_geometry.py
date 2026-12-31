@@ -21,6 +21,7 @@ from roombapy_cloud import (
     RoombaCloudClient,
     RoombaCloudServiceError,
     VisitStatus,
+    compare_map_revisions,
     join_mission_run,
 )
 from roombapy_cloud.commands import AreaType
@@ -138,6 +139,55 @@ class SpatialMaps(unittest.TestCase):
             robot_id="private-unit",
             version=MapVersion("floor", "revision"),
         )
+
+    def test_map_revision_diff_uses_ids_and_recorded_boundaries(self):
+        before = self.parse(document()).floor
+        body = document()
+        item = body["maps"][0]
+        item["map_header"]["version"] = "next"
+        item["map_header"]["user_orientation_rad"] = 1.0
+        item["regions"][0]["name"] = "Renamed"
+        item["regions"][0]["geometry"] = {
+            "type": "polygon",
+            "ids": [["b", "a", "c", "b"]],
+        }
+        item["regions"][1]["id"] = "5"
+        present(item.get("doors"))[0]["region2"] = "5"
+        present(item.get("zones"))[0]["geometry"] = {
+            "type": "polygon",
+            "ids": [["a", "c", "b", "a"]],
+        }
+        del item["keepoutzones"]
+        after = parse_map_geometry(
+            body,
+            robot_id="private-unit",
+            version=MapVersion("floor", "next"),
+        ).floor
+        changes = compare_map_revisions(before, after)
+        self.assertEqual(changes.rooms.added, ("5",))
+        self.assertEqual(changes.rooms.removed, ("4",))
+        self.assertEqual(changes.rooms.names_changed, ("3",))
+        self.assertEqual(changes.rooms.outlines_changed, ())
+        zones = present(changes.zones)
+        self.assertEqual(zones.outlines_changed, ("3",))
+        self.assertEqual(zones.names_changed, ())
+        self.assertIsNone(changes.keep_out_zones)
+        self.assertTrue(changes.user_orientation_changed)
+        self.assertFalse(changes.robot_orientation_changed)
+        self.assertFalse(changes.resolution_changed)
+        self.assertNotIn("Private room", repr(changes))
+
+    def test_map_revision_diff_distinguishes_empty_and_unknown_layers(self):
+        before = self.parse(document()).floor
+        unchanged = compare_map_revisions(before, before)
+        self.assertEqual(unchanged.rooms.unchanged, ("3", "4"))
+        self.assertEqual(present(unchanged.zones).unchanged, ("3",))
+        self.assertEqual(present(unchanged.keep_out_zones).added, ())
+        self.assertIsNone(unchanged.borders)
+        after = replace(before, user_orientation_rad=None, zones=None)
+        changed = compare_map_revisions(before, after)
+        self.assertIsNone(changed.zones)
+        self.assertIsNone(changed.user_orientation_changed)
 
     def test_room_lookup_preserves_overlaps_and_excludes_shared_doorways(self):
         body = document()

@@ -3,7 +3,7 @@
 ## Maps, spatial data and learning
 
 - [ ] Trace available, hidden, archived, learning, pending setup, merged and obsolete map states. Resolve active, last user and historical version identifiers separately. Check `PersistentMapVersionInfoCommand,Get`.
-- [ ] Compare revisions for added or removed rooms, renamed zones, changed boundaries, new space, rotation and stable references. Report unresolved splits or merges without guessing successors.
+- [ ] Verify how map revision changes expose new space and stable references, and compare reported changes with offline geometry differences. Never guess split or merge successors.
 - [ ] Trace `AssetPersistentMapSettingsCommand,Set` and `AssetUmfChangeLogCommand,Set`. Verify map naming, orientation, accepting a learned map and committing changes against a known base revision.
 - [ ] Investigate room naming, type, divider placement, split and merge. Require valid topology and preserve linked favorites and schedules, or explain what would break.
 - [ ] Investigate creating, resizing, renaming and deleting clean zones, keep-out zones and no-mop areas. Verify coordinate units, polygon validity, holes, restrictions, minimum sizes and revision conflicts.

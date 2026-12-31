@@ -1377,7 +1377,7 @@ class WatchRobotShadows(unittest.IsolatedAsyncioTestCase):
         command = present(report.last_command)
         self.assertEqual(command.name, "start")
         self.assertEqual(command.timestamp, datetime(1970, 1, 1, tzinfo=UTC))
-        self.assertEqual(command.initiator, "localApp")
+        self.assertEqual(command.initiator, "local_app")
 
     async def test_connection_times_follow_only_their_own_reports(
         self,

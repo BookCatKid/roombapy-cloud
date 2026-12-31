@@ -12,6 +12,7 @@ from roombapy_cloud import (
     ObstacleSensitivity,
     OperatingMode,
     Room,
+    RoomType,
     SmartMap,
     Zone,
     resolve_floor,
@@ -436,7 +437,18 @@ class SmartMaps(unittest.TestCase):
                                 "id": "1",
                                 "name": "Office",
                                 "region_type": "bedroom",
-                            }
+                            },
+                            {
+                                "id": "2",
+                                "name": "Sun room",
+                                "region_type": "sunRoom",
+                            },
+                            {
+                                "id": "3",
+                                "name": "Custom",
+                                "region_type": "future",
+                            },
+                            {"id": "4", "name": "Other"},
                         ],
                         "zones": [
                             {
@@ -465,7 +477,11 @@ class SmartMaps(unittest.TestCase):
             ]
         )
         self.assertEqual(present(floor.rooms)["1"], "Office")
-        self.assertEqual(present(floor.room_types)["1"], "bedroom")
+        room_types = present(floor.room_types)
+        self.assertIs(room_types["1"], RoomType.BEDROOM)
+        self.assertIs(room_types["2"], RoomType.SUN_ROOM)
+        self.assertEqual(room_types["3"], "future")
+        self.assertIsNone(room_types["4"])
         zone_details = present(floor.zone_details)
         self.assertIs(zone_details["1"].category, ZoneType.FURNITURE)
         self.assertIs(zone_details["1"].extent, ZoneExtent.UNSPECIFIED)

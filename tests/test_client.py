@@ -275,7 +275,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 command.timestamp, datetime(1970, 1, 1, tzinfo=UTC)
             )
-            self.assertEqual(command.initiator, "localApp")
+            self.assertEqual(command.initiator, "local_app")
             self.assertIs(command.ordered, False)
             self.assertEqual(command.user_map_version_id, "edited")
             self.assertEqual(

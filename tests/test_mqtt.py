@@ -1536,7 +1536,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(compact.mission_id, "morning-run")
         summary = present(compact.command)
         self.assertEqual(summary.name, "start")
-        self.assertEqual(summary.initiator, "localApp")
+        self.assertEqual(summary.initiator, "local_app")
         self.assertEqual(
             summary.timestamp, datetime.fromtimestamp(1642498286, UTC)
         )
@@ -2853,7 +2853,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             params = present(options.parameters)
             self.assertIs(params.two_pass, True)
             self.assertIs(params.carpet_boost, False)
-            self.assertEqual(params.keep_out_zone_code, 0)
+            self.assertIs(params.ignore_keep_out_zones, False)
             interruption = present(job.interruption)
             self.assertIs(interruption.kind, IntervalKind.PAUSE)
             self.assertEqual(self.paths.count("/v1/downstairs/pmaps"), 1)

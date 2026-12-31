@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from roombapy_cloud import (
     CleaningPasses,
     MapVersion,
+    MissionInitiator,
     MissionMatch,
     MissionOutcome,
     ObstacleSensitivity,
@@ -57,6 +58,50 @@ TIMELINE: TimelineReport = {"ver": "2.12.3", "nMssn": 1}
 
 
 class MissionHistory(unittest.TestCase):
+    def test_named_mission_initiator_in_history_and_timeline(self):
+        for source, expected in (
+            ("manual", MissionInitiator.MANUAL),
+            ("localApp", MissionInitiator.LOCAL_APP),
+            ("rmtApp", MissionInitiator.REMOTE_APP),
+            ("iftttc", MissionInitiator.AUTOMATION),
+            ("team", MissionInitiator.TEAMING),
+            ("unrecognized", MissionInitiator.UNKNOWN),
+        ):
+            command: CommandPayload = {"command": "start", "initiator": source}
+            (mission,) = parse_mission_history(
+                [{**MISSION, "initiator": source, "cmd": command}]
+            )
+            timeline = parse_mission_timeline(
+                {**TIMELINE, "cmd": command}, robot_id="unit"
+            )
+            self.assertIs(mission.initiator, expected)
+            self.assertIs(present(mission.command).initiator, expected)
+            self.assertIs(present(timeline.command).initiator, expected)
+        self.assertEqual(MissionInitiator.REMOTE_APP.value, "remote_app")
+        missing = parse_mission_timeline(
+            {**TIMELINE, "cmd": {"command": "start"}}, robot_id="unit"
+        )
+        self.assertIsNone(present(missing.command).initiator)
+
+    def test_integer_switches_decode_only_supported_codes(self):
+        for code, expected in ((0, False), (1, True), (2, None)):
+            command: CommandPayload = {
+                "command": "start",
+                "params": {
+                    "noKOZ": code,
+                    "swScrub": code,
+                    "learnOneMore": code,
+                    "padWashAfter": code,
+                },
+            }
+            (mission,) = parse_mission_history([{**MISSION, "cmd": command}])
+            switches = present(present(mission.command).parameters)
+            self.assertIs(switches.ignore_keep_out_zones, expected)
+            self.assertIs(switches.scrub, expected)
+            self.assertIs(switches.additional_mapping, expected)
+            self.assertIs(switches.wash_pad_after_region, expected)
+            self.assertIs(switches.has_unknown_options, expected is None)
+
     def test_history_preserves_zero_and_unknown(self):
         (mission,) = parse_mission_history(
             [{**MISSION, "nMssn": 0, "startTime": 0, "runM": 0, "chrgs": None}]
@@ -315,7 +360,7 @@ class MissionHistory(unittest.TestCase):
             number=7,
             mission_id="current",
             mission_minutes=0,
-            initiator="schedule",
+            initiator=MissionInitiator.SCHEDULE,
             started_at=datetime.fromtimestamp(100, UTC),
         )
         match = match_mission_history(
@@ -333,7 +378,7 @@ class MissionHistory(unittest.TestCase):
             number=8,
             mission_id="unpublished",
             mission_minutes=0,
-            initiator="schedule",
+            initiator=MissionInitiator.SCHEDULE,
         )
         self.assertEqual(
             match_mission_history(pending, history, robot_id="vacuum"),
@@ -347,7 +392,7 @@ class MissionHistory(unittest.TestCase):
             number=7,
             mission_id=None,
             mission_minutes=1,
-            initiator="schedule",
+            initiator=MissionInitiator.SCHEDULE,
             started_at=datetime.fromtimestamp(100, UTC),
         )
         self.assertEqual(
@@ -362,7 +407,7 @@ class MissionHistory(unittest.TestCase):
             number=7,
             mission_id=None,
             mission_minutes=1,
-            initiator="schedule",
+            initiator=MissionInitiator.SCHEDULE,
         )
         matched = match_mission_history(
             number_only, history, robot_id="vacuum"
@@ -2178,7 +2223,7 @@ class MissionHistory(unittest.TestCase):
         self.assertEqual(run.reported_at, datetime.fromtimestamp(120, UTC))
         self.assertIsNone(run.started_at)
         self.assertEqual(run.initiator, "manual")
-        self.assertEqual(present(run.command).initiator, "localApp")
+        self.assertEqual(present(run.command).initiator, "local_app")
         self.assertEqual(run.tanks_used, 0)
         self.assertIs(run.ended_on_dock, False)
         self.assertNotIn("run-a", repr(run))

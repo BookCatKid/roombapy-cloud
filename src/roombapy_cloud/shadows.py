@@ -20,8 +20,10 @@ from .commands import (
     CleaningFields,
     CommandPayload,
     MissionCommand,
+    MissionInitiator,
     read_careful_drive,
     read_command,
+    read_mission_initiator,
     read_obstacle_avoidance,
     read_suction_level,
 )
@@ -483,7 +485,7 @@ class MissionStatus:
     number: int
     mission_id: str | None = field(repr=False)
     mission_minutes: int | None
-    initiator: str | None
+    initiator: MissionInitiator | None
     operating_mode: OperatingMode | None = None
     started_at: datetime | None = None
     expires_at: datetime | None = None
@@ -822,7 +824,9 @@ def _read_mission_status(
         mission_id=status.get("missionId"),
         mission_minutes=minutes,
         area_sqft=status.get("sqft"),
-        initiator=status.get("initiator"),
+        initiator=read_mission_initiator(status["initiator"])
+        if "initiator" in status
+        else None,
         operating_mode=read_operating_mode(status.get("operatingMode")),
         started_at=datetime.fromtimestamp(start, UTC)
         if start is not None and start > 0

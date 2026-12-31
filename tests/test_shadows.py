@@ -3,7 +3,12 @@
 import unittest
 from datetime import UTC, date, datetime, timedelta
 
-from roombapy_cloud import DockControl, MapVersion, PadWetness
+from roombapy_cloud import (
+    DockControl,
+    MapVersion,
+    MissionInitiator,
+    PadWetness,
+)
 from roombapy_cloud.docks import (
     DockCapability,
     DockFields,
@@ -44,6 +49,15 @@ def reported_snapshot(fields: ReportedFields) -> ShadowSnapshot:
 
 
 class ShadowSnapshots(unittest.TestCase):
+    def test_live_mission_initiator_is_named(self):
+        fields: ReportedFields = {
+            "cleanMissionStatus": {**MISSION_STATUS, "initiator": "rmtApp"}
+        }
+        state = parse_current_state(reported_snapshot(fields))
+        self.assertIs(
+            present(state.mission).initiator, MissionInitiator.REMOTE_APP
+        )
+
     def test_robot_map_versions_follow_android_assignment_order(self):
         entries = [{"floor": "v1"}, {}, {"other": "v1"}, {"floor": "v2"}]
         snapshot = reported_snapshot({"pmaps": entries})

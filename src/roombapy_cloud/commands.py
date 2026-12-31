@@ -28,6 +28,48 @@ from .preferences import CleaningPasses, CleaningPreferences, VacuumPower
 from .profiles import SuctionLevel
 
 
+class MissionInitiator(StrEnum):
+    """Source of a mission, as classified by the Classic app."""
+
+    ALEXA = "alexa"
+    ALI_GENIE = "ali_genie"
+    CLOUD = "cloud"
+    GOOGLE = "google"
+    IFTTT = "ifttt"
+    AUTOMATION = "automation"
+    INTERNAL = "internal"
+    LOCAL_APP = "local_app"
+    MANUAL = "manual"
+    REMOTE_APP = "remote_app"
+    SCHEDULE = "schedule"
+    SHELL = "shell"
+    SIRI = "siri"
+    TEAMING = "teaming"
+    UNKNOWN = "unknown"
+
+
+_MISSION_INITIATORS = {
+    "alexa": MissionInitiator.ALEXA,
+    "alismart": MissionInitiator.ALI_GENIE,
+    "cloud": MissionInitiator.CLOUD,
+    "google": MissionInitiator.GOOGLE,
+    "ifttt": MissionInitiator.IFTTT,
+    "iftttc": MissionInitiator.AUTOMATION,
+    "internal": MissionInitiator.INTERNAL,
+    "localApp": MissionInitiator.LOCAL_APP,
+    "manual": MissionInitiator.MANUAL,
+    "rmtApp": MissionInitiator.REMOTE_APP,
+    "schedule": MissionInitiator.SCHEDULE,
+    "shell": MissionInitiator.SHELL,
+    "siri": MissionInitiator.SIRI,
+    "team": MissionInitiator.TEAMING,
+}
+
+
+def read_mission_initiator(value: str) -> MissionInitiator:
+    return _MISSION_INITIATORS.get(value, MissionInitiator.UNKNOWN)
+
+
 class ScheduleTiming(Protocol):
     """Timing fields shared with a typed robot schedule entry."""
 
@@ -64,7 +106,7 @@ class MissionParameters:
     team_id: str | None = field(repr=False)
     pad_plate_wetness: PadWetness | int | None = None
     suction_level: SuctionLevel | int | None = None
-    keep_out_zone_code: int | None = None
+    ignore_keep_out_zones: bool | None = None
     timebox_minutes: int | None = None
     obstacle_avoidance: ObstacleAvoidance | int | None = None
     additional_mapping: bool | None = None
@@ -75,13 +117,6 @@ class MissionParameters:
     pass_overlap: PassOverlap | int | None = None
     pause_on_dirty_pad: bool | None = None
     pause_on_full_bin: bool | None = None
-
-    @property
-    def ignore_keep_out_zones(self) -> bool | None:
-        """Whether the command explicitly requests ignoring keep-out zones."""
-        if self.keep_out_zone_code is None:
-            return None
-        return self.keep_out_zone_code == 1
 
     @property
     def passes(self) -> CleaningPasses | None:
@@ -165,6 +200,10 @@ class CommandParameters(CleaningFields, total=False):
     padDirtyPause: int
 
 
+def _read_switch(code: int | None) -> bool | None:
+    return code == 1 if code in (0, 1) else None
+
+
 def read_parameters(
     raw: CommandParameters | None, *, region: bool = False
 ) -> MissionParameters | None:
@@ -196,9 +235,10 @@ def read_parameters(
         overlap = PassOverlap.percentage(raw.get("rankOverlap"))
     elif (code := raw.get("padDirtyPause")) in (0, 1):
         pause = code == 1
-    additional_mapping = None
-    if "learnOneMore" in raw:
-        additional_mapping = raw["learnOneMore"] == 1
+    scrub = _read_switch(raw.get("swScrub"))
+    ignore_keep_out_zones = _read_switch(raw.get("noKOZ"))
+    additional_mapping = _read_switch(raw.get("learnOneMore"))
+    wash_after_region = _read_switch(raw.get("padWashAfter"))
     team = raw.get("team")
     wetness = raw.get("padWetness")
     disposable = reusable = plate = None
@@ -223,6 +263,10 @@ def read_parameters(
             and not isinstance(avoidance, ObstacleAvoidance)
         )
         or unknown_fields
+        or ("swScrub" in raw and scrub is None)
+        or ("noKOZ" in raw and ignore_keep_out_zones is None)
+        or ("learnOneMore" in raw and additional_mapping is None)
+        or ("padWashAfter" in raw and wash_after_region is None)
         or ("padDirtyPause" in raw and pause is None)
         or ("rankOverlap" in raw and overlap is None)
         or unknown_wetness
@@ -236,18 +280,16 @@ def read_parameters(
         high_vacuum=raw.get("vacHigh"),
         careful_drive=read_careful_drive(raw),
         obstacle_avoidance=avoidance,
-        scrub=raw["swScrub"] == 1 if "swScrub" in raw else None,
+        scrub=scrub,
         team_id=None if team is None else team["team_id"],
-        keep_out_zone_code=raw.get("noKOZ"),
+        ignore_keep_out_zones=ignore_keep_out_zones,
         timebox_minutes=raw.get("timebox"),
         additional_mapping=additional_mapping,
         # Classic inverts openOnly only for persistent settings.
         edge_cleaning=raw.get("openOnly"),
         pause_on_full_bin=raw.get("binPause"),
         pad_wash_area_sqft=raw.get("padWashArea"),
-        wash_pad_after_region=raw["padWashAfter"] == 1
-        if "padWashAfter" in raw
-        else None,
+        wash_pad_after_region=wash_after_region,
         pass_overlap=overlap,
         pause_on_dirty_pad=pause,
         has_unknown_options=bool(unknown),
@@ -383,7 +425,7 @@ class MissionCommand:
     select_all: bool | None = None
     targets: tuple[AreaTarget, ...] | None = None
     timestamp: datetime | None = None
-    initiator: str | None = None
+    initiator: MissionInitiator | None = None
     event: str | None = None
     map_version_id: str | None = field(default=None, repr=False)
     command_id: str | None = field(default=None, repr=False)
@@ -782,7 +824,9 @@ def read_command(
         timestamp=None
         if timestamp is None
         else datetime.fromtimestamp(timestamp, UTC),
-        initiator=raw.get("initiator"),
+        initiator=read_mission_initiator(raw["initiator"])
+        if "initiator" in raw
+        else None,
         event=raw.get("event"),
         map_version_id=raw.get("pmapv_id"),
         robot_id=raw.get("robot_id"),

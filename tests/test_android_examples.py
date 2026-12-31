@@ -1440,7 +1440,7 @@ class AndroidExamples(unittest.TestCase):
                         self.assertEqual(
                             present(command.timestamp).timestamp(), 1568289586
                         )
-                        self.assertEqual(command.initiator, "localApp")
+                        self.assertEqual(command.initiator, "local_app")
 
     def test_favorite_commands(self):
         with ZipFile(APK) as apk:
@@ -2868,10 +2868,8 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(zone.confidence, EstimateConfidence.GOOD)
         parameters = present(first.parameters)
         self.assertIs(parameters.two_pass, True)
-        self.assertEqual(parameters.keep_out_zone_code, 0)
         self.assertIs(parameters.ignore_keep_out_zones, False)
         self.assertIsNone(present(second.parameters).ignore_keep_out_zones)
-        self.assertIsNone(present(second.parameters).keep_out_zone_code)
 
         # Construct an active run using the two parameter variants in the APK.
         assert "pmaps" in payload

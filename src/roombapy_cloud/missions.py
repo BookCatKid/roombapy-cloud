@@ -20,9 +20,11 @@ from .commands import (
     AreaType,
     CommandPayload,
     MissionCommand,
+    MissionInitiator,
     area_details,
     command_needs_area_names,
     read_command,
+    read_mission_initiator,
 )
 from .docks import DockHistory, DockState, EvacuationReport, read_dock_state
 from .estimates import TimeEstimate, area_estimate_minutes
@@ -573,7 +575,7 @@ class Mission(_FinishedEvents):
     reported_at: datetime
     error_code: int | None
     flags: MissionFlag
-    initiator: str
+    initiator: MissionInitiator
     outcome: MissionOutcome | str
     area_sqft: int | None
     dirt_events: int | None
@@ -2327,7 +2329,7 @@ def parse_mission_history(
                     else _mission_time(start)
                 ),
                 reported_at=_mission_time(row["timestamp"]),
-                initiator=row["initiator"],
+                initiator=read_mission_initiator(row["initiator"]),
                 started_on_dock=row["dockedAtStart"],
                 ended_on_dock=None if docked is None else bool(docked),
                 flags=MissionFlag(row["flags"]),

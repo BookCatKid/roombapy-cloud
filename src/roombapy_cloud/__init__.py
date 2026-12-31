@@ -24,6 +24,7 @@ from .area_history import AreaHistory
 from .client import ShadowRejected
 from .commands import (
     Cleaning,
+    MissionInitiator,
     PreparedCleaning,
     SelectionIssue,
     SelectionIssueKind,
@@ -57,6 +58,7 @@ from .map_differences import compare_map_revisions
 from .maps import (
     MapVersion,
     Room,
+    RoomType,
     SmartMap,
     Zone,
     resolve_floor,
@@ -158,6 +160,7 @@ __all__ = [
     "MissedArea",
     "Mission",
     "MissionHistorySummary",
+    "MissionInitiator",
     "MissionMap",
     "MissionMapAssociation",
     "MissionMapKind",
@@ -190,6 +193,7 @@ __all__ = [
     "RobotUpdate",
     "RobotVoice",
     "Room",
+    "RoomType",
     "RoomVisit",
     "RoombaCloudAuthError",
     "RoombaCloudClient",

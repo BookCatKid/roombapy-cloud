@@ -78,6 +78,46 @@ class AreaPolicy:
         )
 
 
+class RoomType(StrEnum):
+    """Room category recognized by the Classic map editor."""
+
+    BASEMENT = "basement"
+    BATHROOM = "bathroom"
+    BEDROOM = "bedroom"
+    BREAKFAST_ROOM = "breakfast_room"
+    CLOSET = "closet"
+    DEN = "den"
+    DINING_ROOM = "dining_room"
+    ENTRYWAY = "entryway"
+    FAMILY_ROOM = "family_room"
+    FOYER = "foyer"
+    GARAGE = "garage"
+    GUEST_BATHROOM = "guest_bathroom"
+    GUEST_BEDROOM = "guest_bedroom"
+    HALLWAY = "hallway"
+    KITCHEN = "kitchen"
+    LAUNDRY_ROOM = "laundry_room"
+    LIVING_ROOM = "living_room"
+    LOUNGE = "lounge"
+    PRIMARY_BATHROOM = "primary_bathroom"
+    PRIMARY_BEDROOM = "primary_bedroom"
+    MEDIA_ROOM = "media_room"
+    MUD_ROOM = "mud_room"
+    OFFICE = "office"
+    PANTRY = "pantry"
+    PLAYROOM = "playroom"
+    STORAGE_ROOM = "storage_room"
+    STUDY = "study"
+    SUN_ROOM = "sunRoom"
+    WORKSHOP = "workshop"
+    KIDS_ROOM = "kids_room"
+    RECREATION_ROOM = "recreation_room"
+    UNFINISHED_BASEMENT = "unfinished_basement"
+    OUTSIDE = "outside"
+    CUSTOM = "custom"
+    UNSPECIFIED = "unspecified"
+
+
 class ZoneType(StrEnum):
     APPLIANCE = "appliance"
     BUILT_IN = "built_in"
@@ -159,7 +199,7 @@ class SmartMap:
     name: str | None = None
     requested_robot_id: str | None = field(default=None, repr=False)
     user_map_version_id: str | None = field(default=None, repr=False)
-    room_types: Mapping[str, str | None] | None = None
+    room_types: Mapping[str, RoomType | str | None] | None = None
     room_policies: Mapping[str, AreaPolicy] | None = None
     zone_policies: Mapping[str, AreaPolicy] | None = None
     zone_details: Mapping[str, ZoneDetails] | None = None
@@ -596,6 +636,15 @@ def _area_policies(
     return MappingProxyType(result)
 
 
+def _room_type(room: MapRoomRecord) -> RoomType | str | None:
+    category = room.get("region_type")
+    return (
+        RoomType(category)
+        if category is not None and category in RoomType
+        else category
+    )
+
+
 def read_zone_extent(zone: ZoneFeatures) -> ZoneExtent | str | None:
     extent = zone.get("extent_type")
     return (
@@ -668,7 +717,7 @@ def parse_smart_maps(
             raise TypeError("Expected a map creation time in seconds")
         rooms, room_types = _index_areas(
             details.get("regions"),
-            lambda room: room.get("region_type"),
+            _room_type,
         )
         zones, zone_details = _index_areas(details.get("zones"), _zone_details)
         keep_out, keep_out_types = _index_areas(

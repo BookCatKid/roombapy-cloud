@@ -174,7 +174,7 @@ class CurrentJobView(unittest.TestCase):
         self.assertIs(params.two_pass, True)
         self.assertIs(params.automatic_passes_disabled, False)
         self.assertIs(params.carpet_boost, False)
-        self.assertEqual(params.keep_out_zone_code, 0)
+        self.assertIs(params.ignore_keep_out_zones, False)
         self.assertEqual(len(options.targets), 2)
         self.assertEqual(
             (options.targets[0].kind, options.targets[0].area_id),

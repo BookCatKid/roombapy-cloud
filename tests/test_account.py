@@ -97,6 +97,10 @@ class AccountRobots(unittest.TestCase):
             ("c710020", True, True, False),
             ("y010020", True, True, False),
             ("q010020", True, False, False),
+            ("Q052020", True, False, False),
+            ("Y054020", True, True, False),
+            ("R111840", True, True, False),
+            ("X085020", True, True, False),
             ("t721820", False, False, True),
         ):
             with self.subTest(sku=sku):

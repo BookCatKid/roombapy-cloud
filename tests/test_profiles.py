@@ -72,9 +72,9 @@ XAPK = (
 class ProductProfiles(unittest.TestCase):
     def test_first_matching_family_and_unknown_profile(self):
         for sku, expected in (
-            ("q051020", "indus-series"),
+            ("Q052020", "indus-series"),
             ("Q012020", "congo-series"),
-            ("Y051020", "indus-combo-series"),
+            ("Y054020", "indus-combo-series"),
             ("y014020", "congo-combo-series"),
             ("i510020", "value-i-series-with-lapis"),
             ("4816446", "lapis-bin"),

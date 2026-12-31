@@ -30,6 +30,21 @@ class SkuClassification(unittest.TestCase):
             with self.subTest(sku=sku):
                 self.assertIs(classify_sku(sku), expected)
 
+    def test_retail_and_fixture_skus(self):
+        for sku, expected in {
+            "R960020": SkuType.LAREDO,
+            "R970080": SkuType.LAREDO,
+            "R890020": SkuType.HERTZ,
+            "i110020": SkuType.EVA,
+            "i210020": SkuType.EVA,
+            "x010020": SkuType.STINGRAY,
+            "X085020": SkuType.STINGRAY,
+            "Q052020": SkuType.CONGO_VACUUM,
+            "Y054020": SkuType.CONGO_COMBO,
+        }.items():
+            with self.subTest(sku=sku):
+                self.assertIs(classify_sku(sku), expected)
+
     def test_prefix_boundaries(self):
         # Constructed examples from the ARM64 predicates.
         for sku, expected in {
@@ -48,7 +63,6 @@ class SkuClassification(unittest.TestCase):
             "c3": SkuType.ELEKTRA,
             "C7": SkuType.STINGRAY,
             "c9": SkuType.STINGRAY,
-            "x010020": SkuType.STINGRAY,
         }.items():
             with self.subTest(sku=sku):
                 self.assertIs(classify_sku(sku), expected)

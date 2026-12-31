@@ -691,6 +691,9 @@ class Gateway:
         independently to each robot. Entries keep their exact robot and
         duplicates. A robot request failure is recorded in failures while
         other robots remain available; partial is then true.
+
+        A supplied robot-scoped dock history is reused only for that robot.
+        Other robots fetch their own windows when include_reports is set.
         """
         limit = history_limit(
             limit, omit_quickly_cancelled=omit_quickly_cancelled
@@ -707,7 +710,12 @@ class Gateway:
                     resolve_names=resolve_names,
                     include_reports=include_reports,
                     smart_maps=maps,
-                    dock_history=dock_history,
+                    dock_history=(
+                        dock_history
+                        if dock_history is not None
+                        and dock_history.robot_id in (None, robot.robot_id)
+                        else None
+                    ),
                     teaming_reports=teams,
                     limit=limit,
                     omit_quickly_cancelled=omit_quickly_cancelled,

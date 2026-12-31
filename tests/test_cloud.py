@@ -585,6 +585,64 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         self.assertIs(history.missions[0].robot, robot_a)
         self.assertIs(history.missions[2].robot, robot_b)
 
+    async def test_household_history_does_not_apply_a_scoped_dock_window_to_another_robot(
+        self,
+    ):
+        robot_a, robot_b = parse_account_robots(
+            {
+                "robots": {
+                    "vacuum-a": {"sku": "i710020", "password": "dummy"},
+                    "vacuum-b": {"sku": "i710020", "password": "dummy"},
+                }
+            }
+        )
+        dock_reads: list[str] = []
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/evachistory"):
+                robot_id = request.url.params["robotId"]
+                dock_reads.append(robot_id)
+                return httpx.Response(
+                    200,
+                    json={
+                        "EvacReports": [
+                            {
+                                "dockId": "base",
+                                "dockVer": "one",
+                                "dockSku": "4816446",
+                                "robotId": robot_id,
+                                "evacType": "example",
+                                "nMssn": 4,
+                                "state": 0,
+                                "timestamp": 20,
+                                "full": False,
+                                "fullTransition": False,
+                            }
+                        ]
+                    },
+                )
+            return httpx.Response(200, json=[{**MISSION, "nMssn": 4}])
+
+        client = await self.gateway(respond)
+        dock = await client.dock_history(robot_a)
+        partial = await client.household_history(
+            (robot_a, robot_b), dock_history=dock
+        )
+        first, second = partial.missions
+        self.assertTrue(first.mission.evacuation_reported)
+        self.assertIsNone(second.mission.evacuation_reported)
+        complete = await client.household_history(
+            (robot_a, robot_b), dock_history=dock, include_reports=True
+        )
+        self.assertEqual(dock_reads, ["vacuum-a", "vacuum-b"])
+        self.assertEqual(
+            [
+                present(entry.mission.evacuation_reports)[0].robot_id
+                for entry in complete.missions
+            ],
+            ["vacuum-a", "vacuum-b"],
+        )
+
     async def test_household_history_reports_failed_robot_as_partial(
         self,
     ):

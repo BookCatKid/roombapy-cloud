@@ -170,6 +170,12 @@ class EvacuationHistory(unittest.TestCase):
         self.assertIsNone(reports[4].mission_number)
         self.assertIsNone(history.lifetime_evacuations)
 
+    def test_scoped_dock_history_cannot_establish_another_robots_outcome(self):
+        (mission,) = parse_mission_history([MISSION], robot_id="other")
+        history = parse_dock_history({"EvacReports": []}, robot_id="vacuum")
+        with self.assertRaisesRegex(ValueError, "another robot"):
+            history.reports_for(mission)
+
     def test_lifetime_counts_are_independent_of_report_window(self):
         counters: DockLifetimeRecord = {
             "dockId": "one",

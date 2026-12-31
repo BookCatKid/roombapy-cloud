@@ -499,6 +499,8 @@ class DockHistory:
             raise ValueError(
                 "A robot ID is required to match evacuation reports"
             )
+        if self.robot_id is not None and robot_id != self.robot_id:
+            raise ValueError("Dock history belongs to another robot")
         return MappingProxyType(self._by_robot.get(robot_id, {}))
 
     def reports_for(

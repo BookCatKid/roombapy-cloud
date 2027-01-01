@@ -1305,6 +1305,9 @@ class AndroidExamples(unittest.TestCase):
                     settings = parse_settings(snapshot)
                     self.assertIs(settings.refill_allowed, expected)
                     if family == "san_marino":
+                        readiness = present(state.mop_readiness)
+                        self.assertTrue(readiness.tank_present)
+                        self.assertTrue(readiness.lid_closed)
                         self.assertIs(
                             settings.pass_overlap, PassOverlap.DETAIL_CLEAN
                         )

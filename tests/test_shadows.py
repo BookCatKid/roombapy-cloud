@@ -841,6 +841,7 @@ class ShadowSnapshots(unittest.TestCase):
                             "sku": "4816446",
                             "pn": "part",
                             "fwVer": "version",
+                            "fwVerSec": "secondary",
                             "cap": {"pw": 1, "pd": 0, "fr": 1},
                             "state": 353,
                             "frState": 403,
@@ -859,8 +860,9 @@ class ShadowSnapshots(unittest.TestCase):
                 status.sku,
                 status.part_number,
                 status.firmware_version,
+                status.secondary_firmware_version,
             ),
-            ("base", "4816446", "part", "version"),
+            ("base", "4816446", "part", "version", "secondary"),
         )
         self.assertEqual(
             status.capabilities,

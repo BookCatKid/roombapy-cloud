@@ -253,6 +253,11 @@ class MaintenanceFields(TypedDict):
     notified: bool
 
 
+class _MopReadiness(TypedDict):
+    tankPresent: bool
+    lidClosed: bool
+
+
 class MapSharingFields(TypedDict, total=False):
     copy: list[int] | None
     share: list[int] | None
@@ -313,6 +318,7 @@ class ReportedFields(
     logUpload: bool | int | float
     noPP: bool | int | float
     tankLvl: int
+    mopReady: _MopReadiness
     tankPresent: bool
     lidOpen: bool
     frAllowed: int
@@ -664,6 +670,14 @@ class StateSource(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class MopReadiness:
+    """Mop tank switches, independent of water level and robot lid state."""
+
+    tank_present: bool
+    lid_closed: bool
+
+
+@dataclass(frozen=True, slots=True)
 class CurrentState(_Snapshot):
     """One UTC timestamped snapshot. Unreported values are unknown.
 
@@ -685,6 +699,7 @@ class CurrentState(_Snapshot):
     detected_pad: PadCategory | str | None = None
     last_disconnect_code: int | None = None
     bin_type: BinType | str | None = None
+    mop_readiness: MopReadiness | None = None
     tank_level: int | None = None
     tank_present: bool | None = None
     lid_open: bool | None = None
@@ -955,6 +970,12 @@ def parse_current_state(
         offset_events=_read_offset_events(reported["tz"])
         if "tz" in reported
         else (),
+        mop_readiness=MopReadiness(
+            tank_present=reported["mopReady"]["tankPresent"],
+            lid_closed=reported["mopReady"]["lidClosed"],
+        )
+        if "mopReady" in reported
+        else None,
         tank_level=tank_level,
         tank_present=reported.get("tankPresent"),
         lid_open=reported.get("lidOpen"),

@@ -553,6 +553,23 @@ class WatchCurrentState(unittest.IsolatedAsyncioTestCase):
         self.broker.update(4, {"lidOpen": None})
         self.assertIsNone((await anext(self.watcher)).lid_open)
 
+    async def test_mop_tank_switches_change_independently(self) -> None:
+        self.broker.status(Status.SUBSCRIPTION_ESTABLISHED)
+        await self.broker.snapshot(
+            1, reported={"mopReady": {"tankPresent": True, "lidClosed": True}}
+        )
+        initial = await self.first
+        self.assertIsNone(initial.lid_open)
+        self.assertTrue(present(initial.mop_readiness).lid_closed)
+        self.broker.update(2, {"mopReady": {"lidClosed": False}})
+        opened = present((await anext(self.watcher)).mop_readiness)
+        self.assertFalse(opened.lid_closed)
+        self.assertTrue(opened.tank_present)
+        self.broker.update(3, {"mopReady": {"tankPresent": False}})
+        removed = present((await anext(self.watcher)).mop_readiness)
+        self.assertFalse(removed.tank_present)
+        self.assertFalse(removed.lid_closed)
+
     async def test_robot_tank_and_dock_tank_change_independently(self):
         self.broker.status(Status.SUBSCRIPTION_ESTABLISHED)
         await self.broker.snapshot(

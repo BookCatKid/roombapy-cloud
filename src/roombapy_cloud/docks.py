@@ -201,6 +201,7 @@ class DockStatus:
     sku: str | None
     part_number: str | None
     firmware_version: str | None
+    secondary_firmware_version: str | None
     hardware_revision: int | None
     variant_id: int | None
     capabilities: frozenset[DockCapability]
@@ -336,14 +337,15 @@ class DockStatus:
 
 class DockFields(TypedDict, total=False):
     known: bool | int | float
-    id: str
+    id: str | None
     sku: str
-    pn: str
-    fwVer: str
-    hwRev: int
-    varID: int
+    pn: str | None
+    fwVer: str | None
+    fwVerSec: str | None
+    hwRev: int | None
+    varID: int | None
     cap: dict[str, int]
-    state: int
+    state: int | None
     frState: int
     pwState: int
     pdState: int
@@ -407,6 +409,7 @@ def read_dock(
         sku=row.get("sku"),
         part_number=row.get("pn"),
         firmware_version=row.get("fwVer"),
+        secondary_firmware_version=row.get("fwVerSec"),
         hardware_revision=row.get("hwRev"),
         variant_id=row.get("varID"),
         capabilities=frozenset(capabilities),

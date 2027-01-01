@@ -160,22 +160,6 @@ class RobotUpdate:
     coalesced: int
 
 
-@dataclass(frozen=True, slots=True)
-class FirmwareChange:
-    """Two distinct versions observed on one robot, including downgrades.
-
-    observed_at is when this client saw the change. The software snapshot
-    has its own timestamp and optional last_updated_at. Neither establishes
-    the exact installation time of this change.
-    """
-
-    robot_id: str
-    previous_version: str
-    new_version: str
-    observed_at: datetime
-    software: RobotSoftware
-
-
 class RoombaCloudClient(Gateway):
     """Use one client for an account and all its Classic robots.
 
@@ -643,6 +627,7 @@ class RoombaCloudClient(Gateway):
         return await shadows.hardware(robot)
 
     async def software(self, robot: AccountRobot) -> RobotSoftware:
+        """Read installed software, the last update time and update status."""
         shadows, robot = await self._shadows(robot)
         return await shadows.software(robot)
 
@@ -1075,30 +1060,6 @@ class RoombaCloudClient(Gateway):
             )
 
         return self._watch(robot, watch)
-
-    async def watch_firmware_changes(
-        self, robot: AccountRobot
-    ) -> AsyncGenerator[FirmwareChange]:
-        """Yield changes after the first reported version on this subscription.
-
-        Missing versions leave the last observation intact. A change across
-        a reconnect can span several installations. No history is persisted.
-        """
-        previous = None
-        async with aclosing(self.watch_software(robot)) as reports:
-            async for report in reports:
-                version = report.version
-                if version is None:
-                    continue
-                if previous is not None and previous != version:
-                    yield FirmwareChange(
-                        robot.robot_id,
-                        previous,
-                        version,
-                        datetime.now(UTC),
-                        report,
-                    )
-                previous = version
 
     def watch_lifetime(
         self,

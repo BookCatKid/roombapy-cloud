@@ -531,54 +531,6 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(self.paths, [])
 
-    async def test_firmware_change_tracks_observations_not_install_time(
-        self,
-    ) -> None:
-        self.reported = {
-            "softwareVer": "v2.4.4",
-            "lastSwUpdate": "2023-01-01 12:00:00+0000",
-        }
-        before = datetime.now(UTC)
-        async with (
-            asyncio.timeout(8),
-            aclosing(
-                self.client.watch_firmware_changes(self.first)
-            ) as changes,
-        ):
-            pending = asyncio.create_task(anext(changes))
-            await self.shadow_requested.wait()
-            await self.publish_shadow_update({"reported": {"soundVer": 1}}, 2)
-            await self.publish_shadow_update(
-                {"reported": {"softwareVer": None}}, 3
-            )
-            await self.publish_shadow_update(
-                {"reported": {"softwareVer": "v2.4.6"}}, 4
-            )
-            change = await pending
-            self.assertEqual(change.robot_id, "downstairs")
-            self.assertEqual(change.previous_version, "v2.4.4")
-            self.assertEqual(change.new_version, "v2.4.6")
-            self.assertEqual(change.software.shadow_version, 4)
-            self.assertEqual(
-                change.software.last_updated_at,
-                datetime(2023, 1, 1, 12, tzinfo=UTC),
-            )
-            self.assertLessEqual(before, change.observed_at)
-            self.assertLessEqual(change.observed_at, datetime.now(UTC))
-            await self.publish_shadow_update(
-                {"reported": {"softwareVer": "v2.4.6"}}, 5
-            )
-            await self.publish_shadow_update(
-                {"reported": {"softwareVer": "v2.4.4"}}, 6
-            )
-            rollback = await anext(changes)
-            self.assertEqual(rollback.previous_version, "v2.4.6")
-            self.assertEqual(rollback.new_version, "v2.4.4")
-        self.assertEqual(
-            self.shadow_reads, ["test/iot/things/downstairs/shadow/get"]
-        )
-        self.assertTrue(self.messages.empty())
-
     async def test_language_deployment_keeps_installed_parcels(self) -> None:
         # LanguagePackV2 follows Classic's LANG path while the old pack is installed.
         self.reported = {

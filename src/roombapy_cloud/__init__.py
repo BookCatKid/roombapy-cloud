@@ -149,7 +149,7 @@ from .preferences import (
     VacuumPower,
 )
 from .profiles import SuctionLevel
-from .roomba import FirmwareChange, RobotUpdate, RoombaCloudClient
+from .roomba import RobotUpdate, RoombaCloudClient
 from .schedules import (
     ScheduledAreas,
     ScheduledCleaning,
@@ -219,7 +219,6 @@ __all__ = [
     "DockStatus",
     "Favorite",
     "FavoriteDraft",
-    "FirmwareChange",
     "GigyaIdentity",
     "Household",
     "HouseholdHistory",

@@ -1503,7 +1503,8 @@ class RobotSoftware(_Snapshot):
     """Installed software and the last command reported in the software shadow.
 
     audio_version identifies the audio pack used for language selection.
-    last_updated_at is the UTC time parsed from lastSwUpdate.
+    last_updated_at is when the robot reports its last software update
+    was installed, in UTC. It is None if the robot omits the date.
     """
 
     version: str | None

@@ -99,6 +99,19 @@ class MapHazard:
     polygon: MapPolygon
 
 
+@dataclass(frozen=True, slots=True, repr=False)
+class AddedSpace:
+    """Space reported by Classic on this revision.
+
+    A new room uses its full outline. An existing room includes only
+    the added polygons reported in the change log.
+    """
+
+    room_id: str
+    is_new_room: bool
+    polygons: tuple[MapPolygon, ...]
+
+
 class DebrisType(StrEnum):
     DRY_DEBRIS = "dry_debris"
 
@@ -264,6 +277,7 @@ class MapRunLayers:
     clutter: tuple[MapPolygon, ...] | None = field(repr=False)
     hazards: tuple[MapHazard, ...] | None = field(repr=False)
     visual_debris: tuple[VisualDebris, ...] | None = field(repr=False)
+    added_spaces: tuple[AddedSpace, ...] | None = field(repr=False)
     escape_events: tuple[MapEscapeEvent, ...] | None = field(repr=False)
     ride_up_poses: tuple[MapPose, ...] | None = field(repr=False)
     frontiers: tuple[tuple[MapPoint, ...], ...] | None = field(repr=False)
@@ -309,6 +323,7 @@ class MapGeometry:
     clutter: tuple[MapPolygon, ...] | None = field(repr=False)
     hazards: tuple[MapHazard, ...] | None = field(repr=False)
     visual_debris: tuple[VisualDebris, ...] | None = field(repr=False)
+    added_spaces: tuple[AddedSpace, ...] | None = field(repr=False)
     escape_events: tuple[MapEscapeEvent, ...] | None = field(repr=False)
     ride_up_poses: tuple[MapPose, ...] | None = field(repr=False)
     frontiers: tuple[tuple[MapPoint, ...], ...] | None = field(repr=False)
@@ -363,6 +378,7 @@ class MapGeometry:
             clutter=self.clutter,
             hazards=self.hazards,
             visual_debris=self.visual_debris,
+            added_spaces=self.added_spaces,
             escape_events=self.escape_events,
             ride_up_poses=self.ride_up_poses,
             frontiers=self.frontiers,
@@ -527,8 +543,28 @@ type _LayerGeometry = (
 )
 
 
+class _RoomAddition(TypedDict):
+    id: str
+    change_type: str
+    geometry: _PolygonGeometry
+
+
+class _NewRooms(TypedDict, total=False):
+    regions: list[str]
+
+
+class _RoomChanges(TypedDict, total=False):
+    regions: list[_RoomAddition]
+
+
+class _SpatialChanges(TypedDict):
+    adds: _NewRooms
+    changes: _RoomChanges
+
+
 class LayerFields(TypedDict):
     layer_type: str
+    changelog: NotRequired[_SpatialChanges]
     geometry: NotRequired[_LayerGeometry]
     detections: NotRequired[list[_Detection]]
     list: NotRequired[list[HazardFields]]
@@ -677,6 +713,27 @@ def _layer(
     return layer["geometry"]
 
 
+def _added_spaces(
+    layers: Mapping[str, LayerFields], rooms: Mapping[str, MapPolygon]
+) -> tuple[AddedSpace, ...] | None:
+    if "deltas" not in layers:
+        return None
+    layer = layers["deltas"]
+    if "changelog" not in layer:
+        raise ValueError("Missing map change log")
+    log = layer["changelog"]
+    result = [
+        AddedSpace(key, True, (rooms[key],))
+        for key in log["adds"].get("regions", ())
+    ]
+    result.extend(
+        AddedSpace(change["id"], False, _polygon_geometry(change["geometry"]))
+        for change in log["changes"].get("regions", ())
+        if change["change_type"] == "adds"
+    )
+    return tuple(result)
+
+
 def _detection_polygon(geometry: _InlinePolygon) -> MapPolygon:
     if geometry["type"] != "polygon2d":
         raise ValueError("Expected a detection polygon")
@@ -797,8 +854,12 @@ def _polygon_layer(
     geometry = _layer(layers, kind)
     if geometry is None:
         return None
+    return _polygon_geometry(geometry)
+
+
+def _polygon_geometry(geometry: _LayerGeometry) -> tuple[MapPolygon, ...]:
     if geometry["type"] != "multipolygon2d":
-        raise ValueError(f"Expected polygon geometry for {kind}")
+        raise ValueError("Expected multipolygon geometry")
     return _multipolygon(geometry["coordinates"])
 
 
@@ -981,6 +1042,7 @@ def parse_map_geometry(
         clutter=_polygon_layer(layers, "clutter"),
         hazards=_hazards(layers),
         visual_debris=_visual_debris(layers),
+        added_spaces=_added_spaces(layers, rooms),
         escape_events=_escape_events(layers),
         ride_up_poses=_ride_up_poses(layers),
         frontiers=_frontiers(layers, points),

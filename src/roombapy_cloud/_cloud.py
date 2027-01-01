@@ -1599,6 +1599,36 @@ class Gateway:
                 "Invalid spatial map response"
             ) from exc
 
+    async def map_history(
+        self,
+        robot: AccountRobot,
+        missions: Iterable[Mission] | None = None,
+        *,
+        geometries: Mapping[MapVersion, MapGeometry] | None = None,
+    ) -> AsyncGenerator[MapGeometry]:
+        """Yield distinct persistent revisions in first reported order.
+
+        Uses mission_history() when missions are omitted. Fetches each
+        missing revision on demand and retains only the version keys.
+        Each snapshot identifies its own mission when reported. A shared
+        revision does not assign its events to every referencing mission.
+        Static maps and the separate robot inventory are excluded.
+        """
+        if missions is None:
+            missions = await self.mission_history(robot)
+        seen: set[MapVersion] = set()
+        for mission in missions:
+            if not robot.robot_id or mission.robot_id != robot.robot_id:
+                raise ValueError("Mission must belong to the selected robot")
+            for version in mission.maps or ():
+                if version in seen:
+                    continue
+                seen.add(version)
+                geometry = _supplied_geometry(geometries, robot, version)
+                if geometry is None:
+                    geometry = await self.map_geometry(robot, version)
+                yield geometry
+
     async def mission_maps(
         self, robot: AccountRobot, mission: Mission
     ) -> dict[MapVersion, MapGeometry] | None:
@@ -1608,14 +1638,11 @@ class Gateway:
         None means the persistent map list was omitted. Static IDs and the
         separate robot inventory are excluded.
         """
-        if not robot.robot_id or mission.robot_id != robot.robot_id:
-            raise ValueError("Mission must belong to the selected robot")
-        if mission.maps is None:
-            return None
-        return {
-            version: await self.map_geometry(robot, version)
-            for version in dict.fromkeys(mission.maps)
+        revisions = {
+            item.version: item
+            async for item in self.map_history(robot, (mission,))
         }
+        return None if mission.maps is None else revisions
 
     async def mission_map(
         self,

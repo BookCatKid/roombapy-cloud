@@ -54,10 +54,6 @@ if TYPE_CHECKING:
     from roombapy_cloud.session import LoginResponse
 
 
-class DeltaLayer(LayerFields):
-    changelog: dict[str, object]
-
-
 class SpatialDocument(MapDocument):
     debug_file_header: dict[str, str]
 
@@ -263,6 +259,7 @@ class SpatialMaps(unittest.TestCase):
     def test_empty_event_layers_are_distinct_from_missing_layers(self):
         body = document()
         missing = self.parse(body)
+        self.assertIsNone(missing.added_spaces)
         self.assertIsNone(missing.visual_debris)
         self.assertIsNone(missing.hazards)
         self.assertIsNone(missing.escape_events)
@@ -408,7 +405,7 @@ class SpatialMaps(unittest.TestCase):
         inner: list[list[float]] = [[1, 1], [1, 2], [2, 2], [1, 1]]
         other: list[list[float]] = [[6, 0], [7, 0], [7, 1], [6, 0]]
         body["maps"][0]["layers"] = [
-            DeltaLayer(layer_type="deltas", changelog={}),
+            {"layer_type": "deltas", "changelog": {"adds": {}, "changes": {}}},
             floor_layer(
                 {
                     "floor_type": "wood_or_parquet",
@@ -418,6 +415,7 @@ class SpatialMaps(unittest.TestCase):
             ),
         ]
         floor = self.parse(body)
+        self.assertEqual(floor.added_spaces, ())
         wood, future = present(floor.floor_types)
         self.assertIs(wood.floor_type, FloorType.WOOD_OR_PARQUET)
         first, second = wood.polygons
@@ -986,6 +984,40 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
         (current,) = await self.client.robots(refresh=True)
         return current
 
+    async def test_reported_new_rooms_and_extensions(self) -> None:
+        # Constructed from Classic AddedSpaceDecoder.
+        extension: list[list[float]] = [[3, 0], [3, 1], [4, 1], [3, 0]]
+        self.body["maps"][0]["layers"] = [
+            {
+                "layer_type": "deltas",
+                "changelog": {
+                    "adds": {"regions": ["4"]},
+                    "changes": {
+                        "regions": [
+                            {
+                                "id": "3",
+                                "change_type": "adds",
+                                "geometry": {
+                                    "type": "multipolygon2d",
+                                    "coordinates": [[extension]],
+                                },
+                            }
+                        ]
+                    },
+                },
+            }
+        ]
+        geometry = await self.client.map_geometry(
+            self.robot, MapVersion("floor", "revision")
+        )
+        room, extra = present(geometry.run_layers.added_spaces)
+        self.assertTrue(room.is_new_room)
+        self.assertEqual(room.room_id, "4")
+        self.assertIs(room.polygons[0], geometry.rooms["4"])
+        self.assertFalse(extra.is_new_room)
+        self.assertEqual(extra.room_id, "3")
+        self.assertEqual(extra.polygons[0].area, 0.5)
+
     async def test_visual_debris_on_a_mission_revision(self) -> None:
         # Constructed from Classic VisualDebrisDecoder.
         item = self.body["maps"][0]
@@ -1300,6 +1332,43 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
             await self.client.mission_history(
                 self.robot, resolve_names="historical", smart_maps=[]
             )
+
+    async def test_map_history_reuses_revisions_across_missions(self) -> None:
+        previous = document()["maps"][0]
+        previous["map_header"].update({"version": "old", "nmssn": 41})
+        self.body["maps"].append(previous)
+        self.body["maps"][0]["map_header"]["nmssn"] = 42
+        self.responses["/v1/downstairs/missionhistory"] = [
+            {**MISSION, "nMssn": 42, "pmaps": [{"floor": "revision"}]},
+            {
+                **MISSION,
+                "nMssn": 41,
+                "pmaps": [{"floor": "revision"}, {"floor": "old"}],
+            },
+        ]
+        snapshots = self.client.map_history(self.robot)
+        first = await anext(snapshots)
+        self.assertEqual(first.mission_number, 42)
+        self.assertEqual(
+            self.paths, [b"/v1/downstairs/pmaps/floor/versions/revision/umf"]
+        )
+        (second,) = [item async for item in snapshots]
+        self.assertEqual(second.mission_number, 41)
+        self.assertEqual(
+            self.paths[-1], b"/v1/downstairs/pmaps/floor/versions/old/umf"
+        )
+        self.assertEqual(len(self.paths), 2)
+        history = await self.client.mission_history(self.robot)
+        self.paths.clear()
+        reused = self.client.map_history(
+            self.robot,
+            iter(history),
+            geometries={first.version: first, second.version: second},
+        )
+        current, old = [item async for item in reused]
+        self.assertIs(current, first)
+        self.assertIs(old, second)
+        self.assertEqual(self.paths, [])
 
     async def test_mission_maps_fetch_each_revision_once_and_match_visits(
         self,

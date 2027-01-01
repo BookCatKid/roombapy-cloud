@@ -628,6 +628,23 @@ class AndroidExamples(unittest.TestCase):
                         family in ("atlantis", "lewis", "san_marino", "soho"),
                     )
                     self.assertIs(dock.state, expected)
+                    if family == "sapphire":
+                        self.assertEqual(dock.hardware_revision, 0)
+                        self.assertEqual(dock.variant_id, 6)
+                        self.assertTrue(cap.supports_5ghz_provisioning)
+                        self.assertTrue(cap.supports_language_selection)
+                        self.assertIs(cap.supports_single_language_ota, False)
+                        self.assertIs(cap.supports_multi_language_ota, False)
+                        self.assertIs(cap.supports_remote_and_local_ota, False)
+                        self.assertTrue(cap.supports_remote_local_and_meta_ota)
+                    elif family == "atlantis":
+                        self.assertIsNone(dock.hardware_revision)
+                        self.assertIsNone(dock.variant_id)
+                        self.assertIs(cap.supports_language_selection, False)
+                        self.assertTrue(cap.supports_remote_and_local_ota)
+                        self.assertIs(
+                            cap.supports_remote_local_and_meta_ota, False
+                        )
                     if family == "atlantis":
                         self.assertIsNone(dock.supported_commands)
                     elif family == "topaz":

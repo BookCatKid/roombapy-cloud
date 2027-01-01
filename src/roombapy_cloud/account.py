@@ -66,6 +66,12 @@ class RobotCapabilities:
     supports_room_ordering: bool | None = None
     supports_keep_out_zones: bool | None = None
     supports_no_mop_zones: bool | None = None
+    supports_5ghz_provisioning: bool | None = None
+    supports_language_selection: bool | None = None
+    supports_single_language_ota: bool | None = None
+    supports_multi_language_ota: bool | None = None
+    supports_remote_and_local_ota: bool | None = None
+    supports_remote_local_and_meta_ota: bool | None = None
     supports_area_tags: bool | None = None
     supports_continuous_learning: bool | None = None
     limited_to_one_map: bool | None = None
@@ -320,7 +326,13 @@ def resolve_robot(robots: Iterable[AccountRobot], name: str) -> AccountRobot:
     raise AmbiguousTargetError("robot", matches)
 
 
-class CapabilityFields(TypedDict, total=False):
+_RadioFields = TypedDict("_RadioFields", {"5ghz": int}, total=False)
+
+
+class CapabilityFields(_RadioFields, total=False):
+    lang: int
+    langOta: int
+    ota: int
     ns: int
     tLine: int
     sched: int
@@ -465,18 +477,19 @@ def read_capabilities(
             None if release is None else release >= (2, 4, 4)
         )
 
+    series_900 = bool(sku and sku.upper().startswith("R9"))
     low_power = None
     if sku:
         if is_japan_sku(sku):
             low_power = False
-        elif sku.upper().startswith("R9"):
+        elif series_900:
             low_power = True
         elif "eco" in cap:
             low_power = cap["eco"] > 0
 
     passes = cap.get("multiPass")
     two_pass = None if passes in (None, -1) else passes in (1, 2)
-    if two_pass is None and sku and sku.upper().startswith("R9"):
+    if two_pass is None and series_900:
         two_pass = True
     mission_passes = two_pass
     if missing_record:
@@ -485,7 +498,7 @@ def read_capabilities(
         automatic = None if passes in (None, -1) else passes in (2, 3)
     edge = cap.get("edge")
     edge_cleaning = None if edge is None else edge > 0
-    if sku and sku.upper().startswith("R9"):
+    if series_900:
         edge_cleaning = True
     bin_pause = (
         None
@@ -550,7 +563,23 @@ def read_capabilities(
     dry = cap.get("pd")
     bin_full_detect = cap.get("binFullDetect")
     product = classify_sku(sold_as_sku) if sold_as_sku else category
+    five_ghz = cap.get("5ghz")
+    language = cap.get("lang")
+    language_ota = cap.get("langOta")
+    ota = cap.get("ota")
     return RobotCapabilities(
+        supports_5ghz_provisioning=None if five_ghz is None else five_ghz == 1,
+        supports_language_selection=None
+        if language is None
+        else language in (1, 2),
+        supports_single_language_ota=None
+        if language_ota is None
+        else language_ota == 2,
+        supports_multi_language_ota=series_900
+        or (None if language_ota is None else language_ota == 1),
+        supports_remote_and_local_ota=series_900
+        or (None if ota is None else ota == 1),
+        supports_remote_local_and_meta_ota=None if ota is None else ota == 2,
         supports_named_shadows=cap.get("ns") == 1,
         supports_smart_clean=None
         if smart_clean in (None, -1)

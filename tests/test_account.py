@@ -380,6 +380,10 @@ class AccountRobots(unittest.TestCase):
             classic.capabilities.schedule_type, ScheduleType.ONCE_DAILY
         )
         self.assertFalse(classic.capabilities.supports_named_shadows)
+        self.assertTrue(classic.capabilities.supports_multi_language_ota)
+        self.assertTrue(classic.capabilities.supports_remote_and_local_ota)
+        self.assertIsNone(classic.capabilities.supports_language_selection)
+        self.assertIsNone(classic.capabilities.supports_5ghz_provisioning)
 
     def test_capability_codes_are_not_boolean_flags(self):
         absent, multiple, unknown = read_inventory(

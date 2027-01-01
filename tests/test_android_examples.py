@@ -7,6 +7,7 @@ from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
+from xml.etree.ElementTree import fromstring
 from zipfile import ZipFile
 
 import httpx
@@ -36,6 +37,7 @@ from roombapy_cloud import (
     TeamingType,
     VacuumPower,
     VisitStatus,
+    export_map_svg,
     join_mission_run,
     resolve_floor,
     resolve_room,
@@ -1791,6 +1793,35 @@ class AndroidExamples(unittest.TestCase):
                         self.assertEqual(
                             poses, tuple(table[ident] for ident in ids)
                         )
+
+    def test_sapphire_svg_keeps_reported_layers_and_event_poses(self) -> None:
+        with ZipFile(APK) as apk:
+            data = simulated_maps(apk, "sapphire")
+        (doc,) = data["AssetPersistentMapUmfCommand"]["responseBody"]
+        header = doc["maps"][0]["map_header"]
+        geometry = parse_map_geometry(
+            doc,
+            robot_id="unit",
+            version=MapVersion(header["id"], header["version"]),
+        )
+        root = fromstring(export_map_svg(geometry))
+        for name, count in (
+            ("rooms", 8),
+            ("doors", 7),
+            ("coverage-points", 3258),
+            ("clutter", 10),
+            ("hazards", 3),
+            ("ride-up", 47),
+            ("escape-events", 40),
+        ):
+            self.assertEqual(
+                len(present(root.find(f".//*[@id='{name}']"))), count
+            )
+        event = present(root.find(".//*[@id='escape-events']/{*}circle"))
+        self.assertEqual(event.get("data-event"), "side_brush_stall_detected")
+        self.assertEqual(event.get("cx"), "-0.1874")
+        self.assertEqual(event.get("cy"), "-1.4453")
+        self.assertEqual(event.get("data-heading"), "-0.4309")
 
     def test_mapped_events_across_classic_revisions(self):
         # Final count is the number of room matches from a winding-angle check.

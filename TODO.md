@@ -65,7 +65,6 @@
 ## Optional capabilities
 
 - [ ] Compare estimates with observed durations for the same robot, revision, mode and options. Expose confidence, sample count and incomplete coverage instead of promising an exact finish time.
-- [ ] Offer opt-in map exports from typed geometry, including vector outlines, floor layers and mission overlays with explicit units, origin and transforms. Keep rendering dependencies optional and private annotations out by default.
 - [ ] Add portable JSON or CSV exports of normalized mission, area, lifetime and parts results. Define round trips for UTC times, local schedules, durations, unknown enum values and absent data.
 - [ ] Consider explicit caching of immutable map revisions and static catalogs scoped by robot, language and region. Verify invalidation, concurrent callers, cancellation and bounded memory before introducing a cache.
 - [ ] Extend structured output to the other read-only CLI commands. Keep passwords out of command arguments and logs.

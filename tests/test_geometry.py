@@ -7,6 +7,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, override
+from xml.etree.ElementTree import fromstring
 
 import httpx
 
@@ -22,6 +23,7 @@ from roombapy_cloud import (
     RoombaCloudServiceError,
     VisitStatus,
     compare_map_revisions,
+    export_map_svg,
     join_mission_run,
 )
 from roombapy_cloud.commands import AreaType
@@ -136,6 +138,70 @@ class SpatialMaps(unittest.TestCase):
             robot_id="private-unit",
             version=MapVersion("floor", "revision"),
         )
+
+    def test_svg_preserves_map_axes_and_names_are_opt_in(self) -> None:
+        body = document()
+        body["maps"][0]["regions"][0]["name"] = "Bed & Bath <east>"
+        snapshot = self.parse(body)
+        svg = export_map_svg(snapshot.floor)
+        root = fromstring(svg)
+        self.assertEqual(root.tag, "{http://www.w3.org/2000/svg}svg")
+        self.assertEqual(root.get("data-unit"), "m")
+        self.assertEqual(root.get("data-origin"), "0 0")
+        self.assertEqual(root.get("viewBox"), "-1.35 -2.1 5.45 2.2")
+        self.assertEqual(root[1].get("transform"), "scale(1 -1)")
+        rooms = root.findall(".//*[@id='rooms']/{*}path")
+        self.assertEqual(len(rooms), 2)
+        self.assertEqual(rooms[0].get("d"), "M -1.25 0 3 0 3 2 Z")
+        self.assertNotIn("Bed &amp;", svg)
+        self.assertNotIn("Table", svg)
+        self.assertNotIn("private-unit", svg)
+        named = fromstring(export_map_svg(snapshot.floor, include_names=True))
+        self.assertEqual(
+            named.findtext(".//*[@id='rooms']/{*}path/{*}title"),
+            "Bed & Bath <east>",
+        )
+
+    def test_svg_keeps_floor_holes_and_scopes_overlays_to_snapshot(
+        self,
+    ) -> None:
+        body = document()
+        body["maps"][0]["layers"] = [
+            floor_layer(
+                {
+                    "floor_type": "carpet",
+                    "coordinates": [
+                        [
+                            [[0, 0], [3, 0], [3, 2], [0, 2], [0, 0]],
+                            [[1, 1], [2, 1], [2, 1.5], [1, 1]],
+                        ]
+                    ],
+                }
+            ),
+            {
+                "layer_type": "escape_events",
+                "geometry": {
+                    "type": "pose2dconcise_event",
+                    "list": [{"event": "start_evade", "pose": [6, 5, -0.5]}],
+                },
+            },
+            {"layer_type": "hazards", "list": []},
+        ]
+        snapshot = self.parse(body)
+        floor = fromstring(export_map_svg(snapshot.floor))
+        self.assertEqual(floor[1].get("fill-rule"), "evenodd")
+        carpet = floor.find(".//*[@data-material='carpet']/{*}path")
+        self.assertEqual(
+            present(carpet).get("d"),
+            "M 0 0 3 0 3 2 0 2 Z M 1 1 2 1 2 1.5 Z",
+        )
+        self.assertIsNone(floor.find(".//*[@id='escape-events']"))
+        full = fromstring(export_map_svg(snapshot))
+        self.assertEqual(full.get("viewBox"), "-1.35 -5.1 7.45 5.2")
+        marker = present(full.find(".//*[@data-event='start_evade']"))
+        self.assertEqual(marker.get("data-heading"), "-0.5")
+        self.assertIsNotNone(full.find(".//*[@id='hazards']"))
+        self.assertIsNone(full.find(".//*[@id='clutter']"))
 
     def test_map_revision_diff_uses_ids_and_recorded_boundaries(self):
         before = self.parse(document()).floor

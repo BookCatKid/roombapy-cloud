@@ -58,6 +58,7 @@ from .lights import ChargingLightPattern
 from .login import AppInfo, GigyaIdentity
 from .maintenance import MaintenanceAlert, MaintenancePart, PartLife
 from .map_differences import compare_map_revisions
+from .map_export import export_map_svg
 from .maps import (
     MapVersion,
     Room,
@@ -306,6 +307,7 @@ __all__ = [
     "Zone",
     "ZoneVisit",
     "compare_map_revisions",
+    "export_map_svg",
     "join_mission_details",
     "join_mission_run",
     "match_mission_history",

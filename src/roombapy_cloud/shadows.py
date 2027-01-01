@@ -198,6 +198,10 @@ class _DockingCounters(TypedDict, total=False):
 class _BoardRevisions(TypedDict, total=False):
     mobBrd: int
     NavBrd: int
+    mobBlid: str
+    navSerialNo: str
+    wlan0HwAddr: str
+    imuPartNo: str
 
 
 class _ComponentVersions(TypedDict, total=False):
@@ -1240,12 +1244,16 @@ class RobotHardware(_Snapshot):
     navigation_board_revision: int | None
     wifi_software_version: str | None
     shadow_version: int | None
+    mobility_board_id: str | None = field(repr=False)
+    navigation_serial_number: str | None = field(repr=False)
+    wifi_mac_address: str | None = field(repr=False)
+    imu_part_number: str | None
 
 
 def parse_hardware(
     snapshot: ShadowSnapshot, *, robot_id: str | None = None
 ) -> RobotHardware:
-    """Read ro-configinfo or a shared shadow without retaining board serial numbers."""
+    """Read ro-configinfo or a shared shadow."""
     reported = snapshot["state"]["reported"]
     battery = reported.get("batteryType")
     if battery is not None:
@@ -1268,6 +1276,10 @@ def parse_hardware(
         mobility_board_revision=mobility,
         navigation_board_revision=navigation,
         wifi_software_version=reported.get("wifiSwVer"),
+        mobility_board_id=boards.get("mobBlid"),
+        navigation_serial_number=boards.get("navSerialNo"),
+        wifi_mac_address=boards.get("wlan0HwAddr"),
+        imu_part_number=boards.get("imuPartNo"),
     )
 
 

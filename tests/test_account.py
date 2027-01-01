@@ -1,7 +1,7 @@
 """Constructed from Android 7.18.0 SyncedRobotsDataProvider and AssetCapabilitiesImpl."""
 
 import unittest
-from dataclasses import asdict, replace
+from dataclasses import replace
 from typing import cast
 
 from roombapy_cloud import (
@@ -234,13 +234,15 @@ class AccountRobots(unittest.TestCase):
         self.assertEqual(vacuum.name, "Upstairs")
         self.assertIsNone(mop.name)
         self.assertIsNone(mop.software_version)
+        self.assertEqual(mop.local_password, "discard-me")
+        self.assertEqual(vacuum.local_password, "discard-me")
+        self.assertNotIn("discard-me", repr(vacuum))
         self.assertFalse(mop.capabilities.supports_named_shadows)
         self.assertTrue(vacuum.capabilities.supports_named_shadows)
         self.assertIs(mop.capabilities.schedule_type, ScheduleType.MULTIPLE)
         self.assertIs(
             vacuum.capabilities.schedule_type, ScheduleType.MULTIPLE_V3
         )
-        self.assertNotIn("discard-me", str(asdict(vacuum)))
         self.assertIn("Upstairs", repr(vacuum))
         self.assertIn("vacuum-test-id", repr(vacuum))
 

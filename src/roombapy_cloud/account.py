@@ -161,6 +161,7 @@ class AccountRobot:
     software_version: str | None
     deployment_id: str | None
     capabilities: RobotCapabilities
+    local_password: str = field(repr=False)
     user_cert: bool = False
     ownership: RobotOwnership | None = field(default=None, compare=False)
 
@@ -697,7 +698,7 @@ class AccountInventory:
 
 
 def read_inventory(response: LoginPayload) -> AccountInventory:
-    """Apply Classic sync eligibility once without retaining credentials."""
+    """Read Classic robots and apply sync eligibility."""
     records = response["robots"]
     omissions: list[RobotOmission] = []
     robots: list[AccountRobot] = []
@@ -710,7 +711,8 @@ def read_inventory(response: LoginPayload) -> AccountInventory:
         if not sku:
             omissions.append(RobotOmission.MISSING_SKU)
             continue
-        if not row.get("password"):
+        local_password = row.get("password")
+        if not local_password:
             omissions.append(RobotOmission.MISSING_DEVICE_CREDENTIAL)
             continue
         category = classify_sku(sku)
@@ -729,6 +731,7 @@ def read_inventory(response: LoginPayload) -> AccountInventory:
                 capabilities=read_capabilities(
                     row.get("cap"), digital, sku, version, category=category
                 ),
+                local_password=local_password,
                 user_cert=row.get("user_cert") is True,
             )
         )

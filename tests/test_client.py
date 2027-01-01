@@ -197,7 +197,10 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
                         "hwPartsRev": {
                             "mobBrd": 7,
                             "NavBrd": 0,
+                            "mobBlid": "board-private",
                             "navSerialNo": "private",
+                            "wlan0HwAddr": "AA:BB:CC:DD:EE:FF",
+                            "imuPartNo": "LSM6DSR",
                         },
                         "wifiSwVer": "wifi-1",
                     },
@@ -211,9 +214,14 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(hardware.mobility_board_revision, 7)
             self.assertEqual(hardware.navigation_board_revision, 0)
             self.assertEqual(hardware.wifi_software_version, "wifi-1")
+            self.assertEqual(hardware.mobility_board_id, "board-private")
+            self.assertEqual(hardware.navigation_serial_number, "private")
+            self.assertEqual(hardware.wifi_mac_address, "AA:BB:CC:DD:EE:FF")
+            self.assertEqual(hardware.imu_part_number, "LSM6DSR")
             self.assertEqual(hardware.robot_id, "unit")
             self.assertEqual(hardware.shadow_version, 7)
             self.assertNotIn("private", repr(hardware))
+            self.assertNotIn("AA:BB", repr(hardware))
 
     async def test_sapphire_schedule_shadow(self):
         task = asyncio.create_task(self.client.schedule(SAPPHIRE))

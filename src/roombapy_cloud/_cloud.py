@@ -54,6 +54,7 @@ from .geometry import (
     MapGeometry,
     parse_map_geometry,
 )
+from .help import HelpCatalog, parse_help_catalog
 from .household_history import (
     HouseholdHistory,
     HouseholdHistoryFailure,
@@ -1788,21 +1789,23 @@ class Gateway:
             robot_id=robot.robot_id,
         )
 
-    async def _parts_catalog(
-        self, robot: AccountRobot, version: Literal[1, 2]
+    async def _localized_content(
+        self,
+        robot: AccountRobot,
+        resource: Literal["parts", "legacy_parts", "help"],
     ) -> httpx.Response:
         country = self._country
         language = self._language_tag
         if country is None or not language:
             raise ValueError(
-                "Maintenance content requires a country code and language tag"
+                "Localized content requires a country code and language tag"
             )
         if (
             not robot.sku
             or robot.sku in (".", "..")
             or language in (".", "..")
         ):
-            raise ValueError("Invalid maintenance SKU or language tag")
+            raise ValueError("Invalid content SKU or language tag")
         base = (
             "https://integrate-prod-cn.iot.irobot.cn/content"
             if country == "CN"
@@ -1811,10 +1814,20 @@ class Gateway:
         # Android LocaleUtils uses the legacy Hebrew language code.
         tag = quote(language.replace("he", "iw"), safe="")
         target = f"{tag}/{country}/{quote(robot.sku, safe='')}"
-        path = (
-            f"v1/app/parts/{target}" if version == 1 else f"v2/{target}/parts"
-        )
+        match resource:
+            case "legacy_parts":
+                path = f"v1/app/parts/{target}"
+            case "parts":
+                path = f"v2/{target}/parts"
+            case "help":
+                path = f"v2/help/{target}"
         return await public_get(self._http, f"{base}/{path}")
+
+    async def help_catalog(self, robot: AccountRobot) -> HelpCatalog:
+        """Fetch localized fault, readiness and service references for this SKU."""
+        response = await self._localized_content(robot, "help")
+        data: dict[str, object] = {**response.json()}
+        return parse_help_catalog(data, sku=robot.sku)
 
     async def maintenance_thresholds(
         self, robot: AccountRobot
@@ -1823,7 +1836,7 @@ class Gateway:
 
         The account client uses its configured country and app language.
         """
-        response = await self._parts_catalog(robot, 1)
+        response = await self._localized_content(robot, "legacy_parts")
         return parse_maintenance_thresholds(
             cast("MaintenanceThresholdReport", response.json())
         )
@@ -1845,7 +1858,7 @@ class Gateway:
         self, robot: AccountRobot, *, include_life: bool = False
     ) -> PartsCatalog:
         """Read localized parts and the product link, optionally with counters."""
-        response = await self._parts_catalog(robot, 2)
+        response = await self._localized_content(robot, "parts")
         data = cast("MaintenanceCatalog", response.json())
         counters = await self.part_life(robot) if include_life else ()
         return parse_parts_catalog(

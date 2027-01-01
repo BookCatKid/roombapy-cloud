@@ -25,7 +25,9 @@ from roombapy_cloud.maintenance import (
 from roombapy_cloud.missions import (
     HistoryRecord,
     TravelDestination,
+    parse_mission_history,
 )
+from roombapy_cloud.readiness import ReadinessReason
 from roombapy_cloud.registration import (
     RegistrationRecord,
     parse_robot_registration,
@@ -770,6 +772,72 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                 await client.mission_history(VACUUM, limit=invalid)
         for value in (None, "all"):
             self.assertRaises(ValueError, history_limit, value)
+
+    async def test_help_catalog_scopes_numbers_and_keeps_first_link(
+        self,
+    ) -> None:
+        # US m610820 catalog, including both entries for refusal 38.
+        base = "https://prod-help-content.care.irobotapi.com/web/en-US/"
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            self.assertEqual(request.url.path, "/v2/help/en/US/m610820")
+            self.assertNotIn("authorization", request.headers)
+            return httpx.Response(
+                200,
+                json={
+                    "otherContent": [
+                        {"id": "Error 1", "content": base + "17763.html"},
+                        {
+                            "id": "Charging Error 1",
+                            "content": base + "21106.html",
+                        },
+                        {
+                            "id": "Start-Refuse 16",
+                            "content": base + "2444.html",
+                        },
+                        {
+                            "id": "Start-Refuse 38",
+                            "content": base + "19601.html",
+                        },
+                        {
+                            "id": "Start-Refuse 38",
+                            "content": base + "21123.html",
+                        },
+                        {
+                            "id": "installing_pad",
+                            "content": base + "17803.html",
+                        },
+                    ]
+                },
+            )
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(respond)
+        ) as http:
+            catalog = await Gateway(
+                http, app_id="demo", country_code="US", language_tag="en"
+            ).help_catalog(MOP)
+        stuck, charging, refused = parse_mission_history(
+            [
+                {**MISSION, "pauseId": 1},
+                {**MISSION, "pauseId": 101},
+                {**MISSION, "pauseId": 216},
+            ]
+        )
+        self.assertEqual(
+            catalog.for_fault(present(stuck.fault)), base + "17763.html"
+        )
+        self.assertEqual(
+            catalog.for_fault(present(charging.fault)), base + "21106.html"
+        )
+        self.assertEqual(
+            catalog.for_fault(present(refused.fault)), base + "2444.html"
+        )
+        self.assertEqual(
+            catalog.for_readiness(ReadinessReason.CHARGE_TIMEOUT),
+            base + "19601.html",
+        )
+        self.assertEqual(catalog.pad_installation, base + "17803.html")
 
     async def test_catalog_keeps_product_and_part_links_separate(self) -> None:
         # The US Combo j9+ catalog lists two SKUs for the cleaning pad.

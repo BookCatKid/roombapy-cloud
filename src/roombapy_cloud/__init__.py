@@ -142,7 +142,12 @@ from .obstacles import (
     ObstacleReviewStatus,
 )
 from .pads import PadWetness, PassOverlap
-from .preferences import CleaningPasses, CleaningPreferences, VacuumPower
+from .preferences import (
+    CleaningPasses,
+    CleaningPreferences,
+    NavigationStrategy,
+    VacuumPower,
+)
 from .profiles import SuctionLevel
 from .roomba import FirmwareChange, RobotUpdate, RoombaCloudClient
 from .schedules import (
@@ -251,6 +256,7 @@ __all__ = [
     "MissionRunMap",
     "MissionStatus",
     "MissionTimeline",
+    "NavigationStrategy",
     "Notification",
     "NotificationAction",
     "NotificationKind",

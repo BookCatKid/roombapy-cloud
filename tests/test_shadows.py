@@ -948,6 +948,8 @@ class ShadowSnapshots(unittest.TestCase):
     def test_absent_pad_report_and_unknown_pad_values(self):
         for value, expected in (
             ("noPad", PadCategory.NO_PAD),
+            ("nopad", PadCategory.NO_PAD),
+            ("reusablewet", PadCategory.REUSABLE_WET),
             ("futurePad", "futurePad"),
             ("invalid", PadCategory.INVALID),
         ):

@@ -38,7 +38,12 @@ from .missions import (
 )
 from .modes import ObstacleAvoidance
 from .pads import PadWetness, PadWetnessFields, PassOverlap
-from .preferences import CleaningPasses, CleaningPreferences, VacuumPower
+from .preferences import (
+    CleaningPasses,
+    CleaningPreferences,
+    NavigationStrategy,
+    VacuumPower,
+)
 from .profiles import SuctionLevel
 from .schedules import ScheduledCleaning, ScheduleFields, schedule_update
 from .shadows import (
@@ -52,6 +57,7 @@ from .voices import RobotVoice, VoiceChange
 
 
 class RobotPreferences(TypedDict, total=False):
+    navigation_strategy: NavigationStrategy
     passes: CleaningPasses
     vacuum_power: VacuumPower
     suction_level: SuctionLevel
@@ -473,6 +479,16 @@ class ControlClient:
         cap = robot.capabilities
         desired: SettingsFields[bool] = {}
         checks: list[SettingsMatch] = []
+        if "navigation_strategy" in preferences:
+            strategy = preferences["navigation_strategy"]
+            if cap.supports_navigation_strategy is not True:
+                raise ValueError(
+                    "Navigation strategy is unsupported or unknown"
+                )
+            desired["navStrategy"] = strategy.value
+            checks.append(
+                lambda settings: settings.navigation_strategy is strategy
+            )
         if "passes" in preferences:
             passes = preferences["passes"]
             options = robot.cleaning_pass_options

@@ -1,4 +1,4 @@
-"""Cleaning preferences shared by area selections and whole-home runs."""
+"""Persistent robot settings and per-run cleaning preferences."""
 
 from dataclasses import dataclass
 from enum import Enum
@@ -6,6 +6,13 @@ from typing import Self
 
 from .modes import OperatingMode
 from .pads import PadWetness
+
+
+class NavigationStrategy(Enum):
+    """Cleaning path selection on the original Roomba Combo."""
+
+    RANDOM = 0
+    SYSTEMATIC = 1
 
 
 class CleaningPasses(Enum):

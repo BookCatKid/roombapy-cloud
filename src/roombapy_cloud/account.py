@@ -109,6 +109,7 @@ class RobotCapabilities:
     supports_wifi_heat_maps: bool | None = None
     supports_lapis_bin: bool | None = None
     lapis_bin_enabled: bool | None = None
+    supports_navigation_strategy: bool | None = None
     supports_pass_overlap: bool | None = None
     supports_mission_timeline: bool | None = None
     supports_dirt_count_without_map: bool | None = None
@@ -595,6 +596,11 @@ def read_capabilities(
         supports_static_umf_maps=None if maps is None else maps in (2, 4),
         supports_persistent_maps=persistent,
         supports_guided_mapping=guided_mapping,
+        supports_navigation_strategy=(
+            None
+            if category in (None, SkuType.UNKNOWN)
+            else category is SkuType.ATLANTIS
+        ),
         supports_pass_overlap=(
             None
             if category in (None, SkuType.UNKNOWN)

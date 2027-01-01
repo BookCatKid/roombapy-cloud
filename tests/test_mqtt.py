@@ -36,6 +36,7 @@ from roombapy_cloud import (
     MissionInitiator,
     MissionOutcome,
     MissionPhase,
+    NavigationStrategy,
     ObstacleAvoidance,
     PadWetness,
     PassOverlap,
@@ -6941,6 +6942,51 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIs((await anext(updates)).passes, CleaningPasses.SINGLE)
         self.assertEqual(len(self.shadow_reads), 1)
+
+    async def test_atlantis_navigation_strategy_uses_integer_settings(
+        self,
+    ) -> None:
+        self.response_overrides["/v2/login"] = {
+            **login_response(),
+            "robots": {
+                "downstairs": {
+                    "sku": "R111840",
+                    "password": "dummy",
+                    "cap": {
+                        "carpetBoost": 2,
+                        "eCmd": 1,
+                        "lang": 0,
+                        "ota": 1,
+                        "svcConf": 1,
+                    },
+                }
+            },
+            "connection_tokens": self.tokens,
+        }
+        self.reported = {"navStrategy": 1}
+        async with asyncio.timeout(8):
+            (robot,) = await self.client.robots(refresh=True)
+            settings = await self.client.settings(robot)
+            self.assertIs(
+                settings.navigation_strategy, NavigationStrategy.SYSTEMATIC
+            )
+            task = asyncio.create_task(
+                self.client.set_preferences(
+                    robot,
+                    navigation_strategy=NavigationStrategy.RANDOM,
+                    wait=5,
+                )
+            )
+            topic, body = await self.messages.get()
+            self.assertEqual(topic, "test/iot/things/downstairs/shadow/update")
+            self.assertEqual(body, {"state": {"desired": {"navStrategy": 0}}})
+            await self.publish_shadow_update(
+                {"reported": {"navStrategy": 0}}, 2
+            )
+            self.assertIs(
+                present(await task).navigation_strategy,
+                NavigationStrategy.RANDOM,
+            )
 
     async def test_preference_wait_confirms_matching_reported_value(self):
         self.reported = {

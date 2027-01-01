@@ -26,6 +26,7 @@ from roombapy_cloud import (
     MapVersion,
     MissionMapAssociation,
     MissionOutcome,
+    NavigationStrategy,
     NotificationAction,
     ObstacleAvoidance,
     OperatingMode,
@@ -228,6 +229,11 @@ class AndroidExamples(unittest.TestCase):
         capabilities = simulated_robot(snapshot).capabilities
         self.assertIsNone(capabilities.supports_map_upload)
         self.assertIsNone(capabilities.supports_persistent_maps)
+        self.assertTrue(capabilities.supports_navigation_strategy)
+        self.assertIs(
+            parse_settings(snapshot).navigation_strategy,
+            NavigationStrategy.SYSTEMATIC,
+        )
         entries = present(parse_schedule(snapshot).entries)
         self.assertEqual(len(entries), 7)
         self.assertTrue(all(not entry.enabled for entry in entries))

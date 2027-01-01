@@ -52,7 +52,7 @@ from .pads import (
     PassOverlap,
     read_wetness,
 )
-from .preferences import CleaningPasses, VacuumPower
+from .preferences import CleaningPasses, NavigationStrategy, VacuumPower
 from .profiles import ProductProfile, SuctionLevel, product_profile_for_sku
 from .readiness import CONDITIONAL_REASONS, ReadinessReason
 from .schedules import (
@@ -117,6 +117,7 @@ class SettingsFields[Switch](CleaningFields, total=False):
     chrgLrPtrn: int
     dispLight: int
     padWetness: PadWetnessFields
+    navStrategy: int
     rankOverlap: int
     padDirtyPause: int
     padDryAllowed: int
@@ -1054,6 +1055,7 @@ class RobotSettings(_Snapshot):
     version: int | None = None
     bin_detection: BinDetection | int | None = None
     refill_allowed: bool | None = None
+    navigation_strategy: NavigationStrategy | None = None
     pass_overlap: PassOverlap | int | None = None
     name: str | None = None
     timezone_name: str | None = None
@@ -1156,7 +1158,15 @@ def parse_settings(
     if "country" in reported and len(reported["country"].encode()) != 2:
         raise ValueError("Expected a two-byte robot country code")
     voice, available_voices = read_voices(reported)
+    strategy = None
+    if "navStrategy" in reported:
+        strategy = (
+            NavigationStrategy.RANDOM
+            if reported["navStrategy"] == 0
+            else NavigationStrategy.SYSTEMATIC
+        )
     return RobotSettings(
+        navigation_strategy=strategy,
         readiness_precheck_enabled=precheck["readiness"] != 0
         if "readiness" in precheck
         else None,

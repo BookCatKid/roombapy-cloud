@@ -22,6 +22,7 @@ from roombapy_cloud import (
     CommandEventType,
     CommandName,
     DockControl,
+    MapCreator,
     MapVersion,
     MissionMapAssociation,
     MissionOutcome,
@@ -2235,6 +2236,49 @@ class AndroidExamples(unittest.TestCase):
                                 zone.zone_id not in present(floor.zones)
                             )
                     self.assertEqual(seen, expected)
+
+    def test_lewis_revision_clocks_and_room_candidates(self) -> None:
+        with ZipFile(APK) as apk:
+            data = simulated_maps(apk, "lewis")
+        floors = parse_smart_maps(
+            data["AssetPersistentMapInfoTableCommand"]["responseBody"]
+        )
+        first, second = floors
+        active = present(first.active_revision)
+        self.assertIs(active.creator, MapCreator.ROBOT)
+        self.assertIs(present(second.active_revision).creator, MapCreator.USER)
+        self.assertEqual(
+            first.created_at, datetime(2020, 7, 7, 17, 1, 6, tzinfo=UTC)
+        )
+        self.assertEqual(
+            first.last_version_at,
+            datetime(2022, 1, 27, 11, 32, 32, tzinfo=UTC),
+        )
+        self.assertEqual(
+            active.created_at, datetime(2022, 1, 20, 10, 15, 7, tzinfo=UTC)
+        )
+        self.assertEqual(
+            active.last_user_at, datetime(2022, 1, 18, 10, 10, 25, tzinfo=UTC)
+        )
+        self.assertEqual(first.user_orientation_rad, 0)
+        first_map, second_map = data["AssetPersistentMapUmfCommand"][
+            "responseBody"
+        ]
+        for doc, expected_name, category, score in (
+            (first_map, "Kitchen", RoomType.DINING_ROOM, 0.42),
+            (second_map, "Master Bedroom", RoomType.BEDROOM, 0.48),
+        ):
+            header = doc["maps"][0]["map_header"]
+            geometry = parse_map_geometry(
+                doc,
+                robot_id="unit",
+                version=MapVersion(header["id"], header["version"]),
+            )
+            options = present(geometry.room_suggestions)["2"]
+            self.assertEqual(geometry.rooms["2"].name, expected_name)
+            self.assertIs(options[0].room_type, category)
+            self.assertEqual(options[0].score, score)
+            self.assertEqual(options[-1].score, 0)
 
     def test_active_area_policies_on_android_maps(self):
         with ZipFile(APK) as apk:

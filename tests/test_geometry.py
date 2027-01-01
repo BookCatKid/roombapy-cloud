@@ -15,12 +15,16 @@ from roombapy_cloud import (
     AccountRobot,
     AppInfo,
     CloudResponseError,
+    MapCreator,
+    MapProcessingState,
     MapVersion,
     MissionMapAssociation,
     MissionMapKind,
     MissionMapRoute,
     RoombaCloudClient,
     RoombaCloudServiceError,
+    RoomSuggestionConfidence,
+    RoomType,
     VisitStatus,
     compare_map_revisions,
     export_map_svg,
@@ -138,6 +142,33 @@ class SpatialMaps(unittest.TestCase):
             robot_id="private-unit",
             version=MapVersion("floor", "revision"),
         )
+
+    def test_suggestions_keep_scores_and_never_replace_room_names(
+        self,
+    ) -> None:
+        body = document()
+        self.assertIsNone(self.parse(body).room_suggestions)
+        body["maps"][0]["region_suggestions"] = [
+            {
+                "region_id": "3",
+                "suggested_types": [
+                    {"region_type": "dining_room", "score": 0.42},
+                    {"region_type": "kitchen", "score": 0.37},
+                    {"region_type": "bedroom", "score": 0},
+                ],
+            },
+        ]
+        geometry = self.parse(body)
+        self.assertIs(
+            geometry.floor.room_suggestions, geometry.room_suggestions
+        )
+        dining, kitchen, bedroom = present(geometry.room_suggestions)["3"]
+        self.assertIs(dining.room_type, RoomType.DINING_ROOM)
+        self.assertEqual(dining.score, 0.42)
+        self.assertIs(dining.confidence, RoomSuggestionConfidence.LOW)
+        self.assertIs(kitchen.room_type, RoomType.KITCHEN)
+        self.assertEqual(bedroom.score, 0)
+        self.assertEqual(geometry.rooms["3"].name, "Private room")
 
     def test_svg_preserves_map_axes_and_names_are_opt_in(self) -> None:
         body = document()
@@ -1182,6 +1213,57 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
                 self.robot, MapVersion("floor", "revision")
             )
         self.assertNotIn("private-id", str(failed.exception))
+
+    async def test_active_geometry_and_committed_user_geometry(self) -> None:
+        # Constructed with the distinct revision roles from a Sapphire map.
+        self.responses["/v1/downstairs/pmaps"] = [
+            {
+                "pmap_id": "floor",
+                "active_pmapv_id": "revision",
+                "user_pmapv_id": "edited",
+                "robot_pmapv_id": "revision",
+                "visible": True,
+                "active_pmapv_details": {
+                    "map_header": {"user_orientation_rad": 1.5},
+                    "active_pmapv": {
+                        "pmap_id": "floor",
+                        "pmapv_id": "revision",
+                        "creator": "robot",
+                        "proc_state": "OK_Processed",
+                        "last_user_pmapv_id": "edited",
+                    },
+                },
+            }
+        ]
+        old = document()["maps"][0]
+        old["map_header"]["version"] = "edited"
+        old["regions"][0]["name"] = "Earlier"
+        self.body["maps"].append(old)
+        (floor,) = await self.client.smart_maps(self.robot)
+        self.assertIs(floor.visible, True)
+        self.assertEqual(floor.robot_map_version_id, "revision")
+        self.assertEqual(floor.last_user_map_version_id, "edited")
+        active = present(floor.active_revision)
+        self.assertEqual(
+            (active.map_id, active.version_id), ("floor", "revision")
+        )
+        self.assertIs(active.creator, MapCreator.ROBOT)
+        self.assertIs(active.processing_state, MapProcessingState.PROCESSED)
+        current = await self.client.map_geometry(self.robot, floor)
+        committed = await self.client.map_geometry(
+            self.robot, MapVersion("floor", present(floor.user_map_version_id))
+        )
+        self.assertEqual(current.rooms["3"].name, "Private room")
+        self.assertEqual(committed.rooms["3"].name, "Earlier")
+        self.assertEqual(floor.user_orientation_rad, 1.5)
+        self.assertEqual(current.user_orientation_rad, 0)
+        self.assertEqual(
+            self.paths,
+            [
+                b"/v1/downstairs/pmaps/floor/versions/revision/umf",
+                b"/v1/downstairs/pmaps/floor/versions/edited/umf",
+            ],
+        )
 
     async def test_active_and_visited_revisions_use_the_same_scoped_route(
         self,

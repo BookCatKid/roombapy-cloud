@@ -11,6 +11,7 @@ from typing import Literal, NotRequired, TypedDict
 
 from .maps import (
     MapVersion,
+    RoomType,
     ZoneExtent,
     ZoneFeatures,
     read_ids,
@@ -234,6 +235,27 @@ class MapDoor:
     points: tuple[MapPoint, ...]
 
 
+class RoomSuggestionConfidence(StrEnum):
+    LOW = "low"
+    HIGH = "high"
+
+
+@dataclass(frozen=True, slots=True)
+class RoomTypeSuggestion:
+    """One proposed room category. Scores are not calibrated probabilities."""
+
+    room_type: RoomType
+    raw_room_type: str
+    score: float
+
+    @property
+    def confidence(self) -> RoomSuggestionConfidence:
+        """Classic 7.18 tests the integer part of the score for positivity."""
+        if int(self.score) > 0:
+            return RoomSuggestionConfidence.HIGH
+        return RoomSuggestionConfidence.LOW
+
+
 @dataclass(frozen=True, slots=True)
 class MapFloor:
     """Saved floor geometry for one map revision, independent of a run."""
@@ -243,6 +265,7 @@ class MapFloor:
     format_version: str
     resolution: float
     rooms: Mapping[str, MapPolygon]
+    room_suggestions: Mapping[str, tuple[RoomTypeSuggestion, ...]] | None
     borders: Mapping[str, MapPolygon] | None
     objects: Mapping[str, MapObject] | None
     zones: Mapping[str, MapZone] | None
@@ -294,6 +317,8 @@ class MapGeometry:
     cleaning targets. Coordinates are metres in the original map axes; pose
     orientations are radians. resolution preserves the UMF map_header value.
     floor_types and aggregate_floor_types are independent reports.
+    room_suggestions contains ordered candidates by room ID. None means
+    no suggestion layer was reported. Suggestions never rename a room.
     Unmarked areas have no inferred material. Coverage uses the mode-specific
     polygons when present. Coverage and dirt samples are independent layers.
     mission_id, mission_number and created_at preserve map_header provenance.
@@ -305,6 +330,7 @@ class MapGeometry:
     format_version: str
     resolution: float
     rooms: Mapping[str, MapPolygon]
+    room_suggestions: Mapping[str, tuple[RoomTypeSuggestion, ...]] | None
     borders: Mapping[str, MapPolygon] | None
     objects: Mapping[str, MapObject] | None
     zones: Mapping[str, MapZone] | None
@@ -352,6 +378,7 @@ class MapGeometry:
             format_version=self.format_version,
             resolution=self.resolution,
             rooms=self.rooms,
+            room_suggestions=self.room_suggestions,
             borders=self.borders,
             objects=self.objects,
             zones=self.zones,
@@ -574,7 +601,18 @@ class _AggregateFloor(TypedDict):
     geometry: FloorGeometry
 
 
+class _SuggestedType(TypedDict):
+    region_type: str
+    score: float
+
+
+class _RegionSuggestions(TypedDict):
+    region_id: str
+    suggested_types: list[_SuggestedType]
+
+
 class _Map(TypedDict):
+    region_suggestions: NotRequired[list[_RegionSuggestions]]
     layers: NotRequired[list[LayerFields]]
     aggregate_floor_type: NotRequired[_AggregateFloor]
     map_header: _Header
@@ -992,6 +1030,24 @@ def _doors(
     return MappingProxyType(doors)
 
 
+def _room_suggestions(
+    rows: list[_RegionSuggestions],
+) -> Mapping[str, tuple[RoomTypeSuggestion, ...]]:
+    return MappingProxyType(
+        {
+            row["region_id"]: tuple(
+                RoomTypeSuggestion(
+                    RoomType.from_report(item["region_type"]),
+                    item["region_type"],
+                    _number(item["score"]),
+                )
+                for item in row["suggested_types"]
+            )
+            for row in rows
+        }
+    )
+
+
 def parse_map_geometry(
     document: MapDocument, *, robot_id: str, version: MapVersion | str
 ) -> MapGeometry:
@@ -1068,6 +1124,9 @@ def parse_map_geometry(
         if "user_orientation_rad" in header
         else None,
         rooms=rooms,
+        room_suggestions=_room_suggestions(selected["region_suggestions"])
+        if "region_suggestions" in selected
+        else None,
         dock_poses=_pose_group(groups.get("dock_poses"), poses),
         start_poses=_pose_group(groups.get("start_pose"), poses),
         end_poses=_pose_group(groups.get("end_pose"), poses),

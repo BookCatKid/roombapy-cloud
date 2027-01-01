@@ -46,7 +46,13 @@ from .exceptions import (
     RoombaCloudServiceError,
 )
 from .favorites import Favorite, FavoriteDraft, prepare_favorite
-from .geometry import MapFloor, MapGeometry, MapRunLayers
+from .geometry import (
+    MapFloor,
+    MapGeometry,
+    MapRunLayers,
+    RoomSuggestionConfidence,
+    RoomTypeSuggestion,
+)
 from .household_history import (
     HouseholdHistory,
     HouseholdHistoryFailure,
@@ -60,6 +66,9 @@ from .maintenance import MaintenanceAlert, MaintenancePart, PartLife
 from .map_differences import compare_map_revisions
 from .map_export import export_map_svg
 from .maps import (
+    MapCreator,
+    MapProcessingState,
+    MapRevisionInfo,
     MapVersion,
     Room,
     RoomType,
@@ -208,8 +217,11 @@ __all__ = [
     "JobTargetOptions",
     "MaintenanceAlert",
     "MaintenancePart",
+    "MapCreator",
     "MapFloor",
     "MapGeometry",
+    "MapProcessingState",
+    "MapRevisionInfo",
     "MapRunLayers",
     "MapVersion",
     "MissedArea",
@@ -265,7 +277,9 @@ __all__ = [
     "RobotUpdate",
     "RobotVoice",
     "Room",
+    "RoomSuggestionConfidence",
     "RoomType",
+    "RoomTypeSuggestion",
     "RoomVisit",
     "RoombaCloudAuthError",
     "RoombaCloudClient",

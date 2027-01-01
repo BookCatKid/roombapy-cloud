@@ -8,6 +8,8 @@ from roombapy_cloud import (
     AmbiguousTargetError,
     CleaningPasses,
     CleaningPreferences,
+    MapCreator,
+    MapProcessingState,
     MapVersion,
     ObstacleSensitivity,
     OperatingMode,
@@ -377,6 +379,43 @@ class SmartMaps(unittest.TestCase):
         self.assertEqual(partial.adjusted_learning_percent, 0)
         self.assertIsNone(sparse.created_at)
         self.assertIsNone(sparse.merged_map_ids)
+
+    def test_list_and_revision_metadata_remain_independent(self) -> None:
+        # Construct distinct references and unrecognized server labels.
+        row: MapRecord = {
+            "pmap_id": "floor",
+            "active_pmapv_id": "active",
+            "user_pmapv_id": "edited",
+            "robot_pmapv_id": "learned",
+            "visible": False,
+            "active_pmapv_details": {
+                "active_pmapv": {
+                    "creator": "other",
+                    "proc_state": "queued",
+                    "create_time": 1642673707,
+                    "last_user_ts": 1642500625,
+                }
+            },
+        }
+        (floor,) = parse_smart_maps([row])
+        self.assertEqual(floor.version, MapVersion("floor", "active"))
+        self.assertEqual(floor.user_map_version_id, "edited")
+        self.assertEqual(floor.robot_map_version_id, "learned")
+        self.assertIs(floor.visible, False)
+        self.assertIsNone(floor.last_version_at)
+        info = present(floor.active_revision)
+        self.assertIsNone(info.map_id)
+        self.assertIsNone(info.version_id)
+        self.assertIs(info.creator, MapCreator.UNKNOWN)
+        self.assertEqual(info.raw_creator, "other")
+        self.assertIs(info.processing_state, MapProcessingState.UNKNOWN)
+        self.assertEqual(info.raw_processing_state, "queued")
+        self.assertEqual(
+            info.created_at, datetime(2022, 1, 20, 10, 15, 7, tzinfo=UTC)
+        )
+        self.assertEqual(
+            info.last_user_at, datetime(2022, 1, 18, 10, 10, 25, tzinfo=UTC)
+        )
 
     def test_map_metadata_belongs_to_the_map_even_without_area_details(self):
         (floor,) = parse_smart_maps(

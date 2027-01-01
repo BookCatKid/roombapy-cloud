@@ -118,6 +118,10 @@ class RoomType(StrEnum):
     UNSPECIFIED = "unspecified"
     UNKNOWN = "unknown"
 
+    @classmethod
+    def from_report(cls, value: str) -> "RoomType":
+        return cls(value) if value in cls else cls.UNKNOWN
+
 
 class ZoneType(StrEnum):
     APPLIANCE = "appliance"
@@ -182,12 +186,47 @@ class MapEstimate:
     confidence: EstimateConfidence
 
 
+class MapCreator(StrEnum):
+    ROBOT = "robot"
+    USER = "user"
+    UNKNOWN = "unknown"
+
+
+class MapProcessingState(StrEnum):
+    PROCESSED = "OK_Processed"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True, slots=True)
+class MapRevisionInfo:
+    """Metadata inside the active revision record, when supplied.
+
+    IDs are local to that record. Missing fields stay None even when the
+    map list supplies an ID. last_user_at is the reported UTC user timestamp,
+    not the creation time of a downloaded map.
+    """
+
+    map_id: str | None
+    version_id: str | None
+    created_at: datetime | None
+    last_user_at: datetime | None
+    creator: MapCreator | None
+    raw_creator: str | None
+    processing_state: MapProcessingState | None
+    raw_processing_state: str | None
+
+
 @dataclass(frozen=True, slots=True)
 class SmartMap:
     """Active map version. Unreported associations and area lists are unknown.
 
     Estimate mappings include only areas with one usable estimate.
     Room and zone policies are indexed separately when explicitly reported.
+    version selects active geometry. robot_map_version_id and
+    user_map_version_id are independent references. created_at belongs to the
+    map, last_version_at to its latest reported revision timestamp. Both are
+    UTC. user_orientation_rad comes from the list header, not a geometry
+    download. visible is None when the server omitted the visibility flag.
     """
 
     version: MapVersion
@@ -214,6 +253,11 @@ class SmartMap:
     has_header: bool = False
     reported_learning_percent: int | None = None
     shareability_type: int | None = None
+    robot_map_version_id: str | None = None
+    last_version_at: datetime | None = None
+    active_revision: MapRevisionInfo | None = None
+    visible: bool | None = None
+    user_orientation_rad: float | None = None
 
     def room(
         self, name: str, *, preferences: CleaningPreferences | None = None
@@ -532,11 +576,16 @@ class _KeepOutZone(_NamedArea, total=False):
 
 
 class _MapHeader(TypedDict, total=False):
+    user_orientation_rad: float
     name: str
     learning_percentage: int
 
 
 class _ActiveVersion(TypedDict, total=False):
+    creator: str
+    proc_state: str
+    create_time: int
+    last_user_ts: int
     pmap_id: str
     pmapv_id: str
     last_user_pmapv_id: str
@@ -553,6 +602,9 @@ class MapDetailsRecord(TypedDict, total=False):
 
 
 class MapRecord(TypedDict):
+    robot_pmapv_id: NotRequired[str]
+    visible: NotRequired[bool]
+    last_pmapv_ts: NotRequired[int]
     pmap_id: str
     active_pmapv_id: str
     state: NotRequired[str]
@@ -639,7 +691,7 @@ def _room_type(room: MapRoomRecord) -> RoomType | None:
     category = room.get("region_type")
     if category is None:
         return None
-    return RoomType(category) if category in RoomType else RoomType.UNKNOWN
+    return RoomType.from_report(category)
 
 
 def read_zone_extent(zone: ZoneFeatures) -> ZoneExtent | str | None:
@@ -689,6 +741,37 @@ def read_ids(values: list[str] | None) -> tuple[str, ...] | None:
     return tuple(values)
 
 
+def _map_time(seconds: int | None) -> datetime | None:
+    if seconds is None:
+        return None
+    if type(seconds) is not int:
+        raise TypeError("Expected a map timestamp in seconds")
+    return datetime.fromtimestamp(seconds, UTC)
+
+
+def _revision_info(active: _ActiveVersion) -> MapRevisionInfo:
+    creator = active.get("creator")
+    state = active.get("proc_state")
+    return MapRevisionInfo(
+        map_id=active.get("pmap_id"),
+        version_id=active.get("pmapv_id"),
+        created_at=_map_time(active.get("create_time")),
+        last_user_at=_map_time(active.get("last_user_ts")),
+        raw_creator=creator,
+        creator=None
+        if creator is None
+        else MapCreator(creator)
+        if creator in MapCreator
+        else MapCreator.UNKNOWN,
+        raw_processing_state=state,
+        processing_state=None
+        if state is None
+        else MapProcessingState(state)
+        if state in MapProcessingState
+        else MapProcessingState.UNKNOWN,
+    )
+
+
 def parse_smart_maps(
     records: list[MapRecord], *, robot_id: str | None = None
 ) -> list[SmartMap]:
@@ -709,9 +792,6 @@ def parse_smart_maps(
         state = row.get("state")
         if progress is not None and type(progress) is not int:
             raise TypeError("Expected an integer map learning percentage")
-        created = row.get("create_time")
-        if created is not None and type(created) is not int:
-            raise TypeError("Expected a map creation time in seconds")
         rooms, room_types = _index_areas(
             details.get("regions"),
             _room_type,
@@ -729,9 +809,16 @@ def parse_smart_maps(
                 user_map_version_id=row.get("user_pmapv_id"),
                 name=None if header is None else header.get("name"),
                 state=state,
-                created_at=None
-                if created is None
-                else datetime.fromtimestamp(created, UTC),
+                created_at=_map_time(row.get("create_time")),
+                robot_map_version_id=row.get("robot_pmapv_id"),
+                last_version_at=_map_time(row.get("last_pmapv_ts")),
+                visible=row.get("visible"),
+                active_revision=_revision_info(active)
+                if "active_pmapv" in details
+                else None,
+                user_orientation_rad=header.get("user_orientation_rad")
+                if header is not None
+                else None,
                 merged_map_ids=read_ids(row.get("merged_pmap_ids")),
                 last_user_map_version_id=last_user,
                 has_header=header is not None,

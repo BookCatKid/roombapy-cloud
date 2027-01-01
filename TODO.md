@@ -78,7 +78,6 @@
 - [ ] Exercise older 600, 800, 900 and e-series robots with no maps, static maps, older schedules, legacy maintenance and shared shadows. Confirm unaffected reads on devices without MQTT or persistence.
 - [ ] Compare i-series, s-series and j-series mapping, named shadows, object avoidance, evacuation, smart recommendations and historical revisions across firmware generations.
 - [ ] Check Braava m6, Combo variants and supported integrated wash/refill/dry docks against the capabilities each actually reports. Include a robot without a dock and one with replaced hardware.
-- [ ] Test multi-robot accounts with identical names, repeated mission numbers, overlapping room and zone IDs, shared maps, different time zones and separate deployments or broker groups.
 - [ ] Verify regional discovery and localization in North America, Europe, Asia-Pacific and China where accounts are available. Check country override, missing locale, localized catalogs and robot endpoints distinct from account endpoints.
 
 ## Transport and behavior

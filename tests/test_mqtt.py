@@ -1131,6 +1131,133 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(team.primary.number, 42)
         self.assertIs(detail.evacuation_reports, mission.evacuation_reports)
 
+    async def test_same_name_and_mission_number_across_broker_groups(
+        self,
+    ) -> None:
+        # Two participants in the example floor, on different local dates.
+        login = login_response()
+        login["robots"] = {
+            "downstairs": {
+                "name": "Scout",
+                "sku": "j715020",
+                "svcDeplId": "demo",
+                "password": "dummy",
+                "cap": {"maps": 3, "pmaps": 5, "ns": 1},
+            },
+            "upstairs": {
+                "name": "Scout",
+                "sku": "m610820",
+                "svcDeplId": "demo",
+                "password": "dummy",
+                "cap": {"maps": 3, "pmaps": 5, "ns": 0},
+            },
+        }
+        login["connection_tokens"] = [
+            {
+                **self.tokens[0],
+                "client_id": "vacuum",
+                "devices": ["downstairs"],
+            },
+            {**self.tokens[0], "client_id": "mop", "devices": ["upstairs"]},
+        ]
+        self.response_overrides["/v2/login"] = login
+        vacuum, mop = await self.client.robots(refresh=True)
+        self.assertEqual((vacuum.name, mop.name), ("Scout", "Scout"))
+        self.response_overrides["/v1/upstairs/pmaps"] = [
+            {
+                "pmap_id": "floor",
+                "active_pmapv_id": "revision",
+                "robot_ids": ["upstairs", "downstairs"],
+                "active_pmapv_details": {
+                    "regions": [{"id": "3", "name": "Kitchen"}],
+                    "zones": [{"id": "3", "name": "Table"}],
+                },
+            }
+        ]
+        self.response_overrides["/v1/upstairs/missionhistory"] = [
+            {
+                **MISSION,
+                "nMssn": 42,
+                "startTime": 1699999940,
+                "timestamp": 1700000000,
+                "durationM": 1,
+                "runM": 1,
+                "timeline": {
+                    "finEvents": [
+                        {
+                            "type": "zone",
+                            "ts": 1699999940,
+                            "ets": 1700000000,
+                            "zone": {
+                                "pmapId": "floor",
+                                "pmapvId": "revision",
+                                "zid": "3",
+                                "status": 0,
+                                "passCount": 1,
+                            },
+                        }
+                    ]
+                },
+            }
+        ]
+        status = {**MISSION_STATUS, "nMssn": 42}
+        self.shadow_reports = {
+            "test/iot/things/downstairs/shadow/name/ro-currentstate/get": {
+                "cleanMissionStatus": status,
+                "tz": {"events": [{"dt": 0, "off": -300}]},
+            },
+            "test/iot/things/upstairs/shadow/get": {
+                "cleanMissionStatus": status,
+                "tz": {"events": [{"dt": 0, "off": 330}]},
+            },
+        }
+        self.paths.clear()
+        maps = await self.client.smart_maps(mop)
+        history = await self.client.household_history(
+            (mop, vacuum), smart_maps=iter(maps), resolve_names=True
+        )
+        self.assertFalse(history.partial)
+        self.assertCountEqual(
+            self.paths,
+            [
+                "/v1/upstairs/pmaps",
+                "/v1/upstairs/missionhistory",
+                "/v1/downstairs/missionhistory",
+            ],
+        )
+        latest, earlier = history.missions
+        self.assertEqual(
+            (latest.robot.robot_id, earlier.robot.robot_id),
+            ("downstairs", "upstairs"),
+        )
+        self.assertEqual(
+            (latest.mission.number, earlier.mission.number), (42, 42)
+        )
+        (room,) = present(latest.mission.room_visits)
+        (zone,) = present(latest.mission.zone_visits)
+        self.assertEqual((room.room_id, room.name), ("3", "Kitchen"))
+        self.assertEqual((zone.zone_id, zone.name), ("3", "Table"))
+        (mop_zone,) = present(earlier.mission.zone_visits)
+        self.assertEqual(mop_zone.name, "Table")
+        self.assertEqual(mop_zone.version, zone.version)
+        self.assertEqual(mop_zone.net_elapsed, timedelta(minutes=1))
+        self.assertEqual(zone.net_elapsed, timedelta(minutes=4))
+
+        async with asyncio.timeout(8):
+            first, second = await self.client.states((mop, vacuum))
+        self.assertEqual(self.connections, ["mop", "vacuum"])
+        self.assertCountEqual(self.shadow_reads, self.shadow_reports.keys())
+        east, west = present(first.state), present(second.state)
+        self.assertEqual(
+            present(east.local_time).isoformat(), "2023-11-15T03:43:20+05:30"
+        )
+        self.assertEqual(
+            present(west.local_time).isoformat(), "2023-11-14T17:13:20-05:00"
+        )
+        self.assertIs(east.match_history(history).mission, earlier.mission)
+        self.assertIs(west.match_history(history).mission, latest.mission)
+        self.assertTrue(self.messages.empty())
+
     async def test_state_matches_history_after_the_start_clock_resets(
         self,
     ) -> None:

@@ -720,7 +720,8 @@ class Gateway:
         Set resolve_names to fetch names and area policies from active
         maps, or supply smart_maps. Pass geometries from mission_maps()
         to fill missing names on exact revisions. Only "historical" downloads
-        missing geometry. Historical names do not supply area policies.
+        missing geometry on robots with confirmed persistent map support.
+        Historical names do not supply area policies.
         Locations retain their IDs without names if a revision returns 404.
         Set include_reports to attach the supported dock (90 days) and
         teaming reports. Their windows are independent of limit.
@@ -795,8 +796,8 @@ class Gateway:
         Supply smart_maps for names and policies and geometries from
         mission_maps() for missing names on archived revisions. Set
         resolve_names to fetch active maps, or "historical" to also
-        download missing revisions. With include_reports, only missing
-        dock and teaming windows are read.
+        download missing revisions on robots with persistent map support.
+        With include_reports, only missing dock and teaming windows are read.
         Supply new windows to replace reports already attached to the mission.
         Faults are reclassified using robot.sku and attached dock reports.
         """
@@ -804,7 +805,10 @@ class Gateway:
             raise ValueError("Mission must belong to the selected robot")
         needs_names = resolve_names and mission.has_unnamed_areas
         if self._session is not None and (
-            (needs_names and smart_maps is None)
+            (
+                needs_names
+                and (smart_maps is None or resolve_names == "historical")
+            )
             or (
                 include_reports
                 and (dock_history is None or teaming_reports is None)
@@ -916,6 +920,7 @@ class Gateway:
         *,
         fetch: bool,
     ) -> list[Mission]:
+        fetch = fetch and robot.capabilities.supports_persistent_maps is True
         if not fetch and not geometries:
             return missions
         names = HistoricalNames()

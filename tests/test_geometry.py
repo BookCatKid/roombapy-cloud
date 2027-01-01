@@ -1024,7 +1024,7 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
         self.robot, self.other = await self.client.robots()
 
     async def refresh_maps(
-        self, robot: AccountRobot, level: int
+        self, robot: AccountRobot, level: int | None
     ) -> AccountRobot:
         self.login = login_response()
         self.login["robots"] = {
@@ -1032,7 +1032,7 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
                 "sku": robot.sku,
                 "password": "dummy",
                 "svcDeplId": "demo",
-                "cap": {"maps": level},
+                "cap": {} if level is None else {"maps": level},
             }
         }
         (current,) = await self.client.robots(refresh=True)
@@ -1309,6 +1309,38 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             self.paths, [b"/v1/downstairs/pmaps/floor/versions/revision/umf"]
         )
+
+    async def test_history_uses_only_supplied_geometry_without_persistent_support(
+        self,
+    ) -> None:
+        # The saved history still refers to a room and zone after refresh.
+        version = MapVersion("floor", "revision")
+        geometry = await self.client.map_geometry(self.robot, version)
+        self.paths.clear()
+        for code in (1, 2, 4, 0, None):
+            with self.subTest(maps=code):
+                current = await self.refresh_maps(self.robot, code)
+                (job,) = await self.client.mission_history(
+                    self.robot, resolve_names="historical"
+                )
+                self.assertEqual(
+                    [v.name for v in present(job.visits)], [None, None]
+                )
+                unresolved = await self.client.mission_detail(
+                    self.robot, job, resolve_names="historical", smart_maps=()
+                )
+                self.assertIsNone(present(unresolved.room_visits)[0].name)
+                detail = await self.client.mission_detail(
+                    current,
+                    job,
+                    resolve_names="historical",
+                    geometries={version: geometry},
+                )
+                self.assertEqual(
+                    [v.name for v in present(detail.visits)],
+                    ["Private room", "Table"],
+                )
+                self.assertEqual(self.paths, [])
 
     async def test_historical_names_use_one_read_per_missing_revision(self):
         version = MapVersion("floor", "revision")

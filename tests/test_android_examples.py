@@ -219,6 +219,16 @@ def simulated_maps(apk: ZipFile, family: str) -> MapResponses:
 
 @unittest.skipUnless(APK.is_file(), "Classic Android APK unavailable")
 class AndroidExamples(unittest.TestCase):
+    def test_atlantis_daily_schedule_without_map_capabilities(self) -> None:
+        with ZipFile(APK) as apk:
+            snapshot = simulated_shadow(apk, "atlantis")
+        capabilities = simulated_robot(snapshot).capabilities
+        self.assertIsNone(capabilities.supports_map_upload)
+        self.assertIsNone(capabilities.supports_persistent_maps)
+        entries = present(parse_schedule(snapshot).entries)
+        self.assertEqual(len(entries), 7)
+        self.assertTrue(all(not entry.enabled for entry in entries))
+
     def test_robot_country_and_persistent_passes_across_families(self) -> None:
         with ZipFile(APK) as apk:
             for family, country, no_passes in (

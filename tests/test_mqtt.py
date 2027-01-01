@@ -26,6 +26,7 @@ from roombapy_cloud import (
     Cleaning,
     CleaningPasses,
     CleaningPreferences,
+    CommandName,
     Control,
     CurrentState,
     DockControl,
@@ -48,6 +49,7 @@ from roombapy_cloud import (
     RoombaCloudConnectionError,
     ScheduledAreas,
     ScheduledCleaning,
+    ScheduleType,
     SelectionIssueKind,
     StaleSelectionError,
     StateSource,
@@ -82,7 +84,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from roombapy_cloud._broker import Authorization, BrokerToken
-    from roombapy_cloud.account import AccountRobot, LoginPayload
+    from roombapy_cloud.account import (
+        AccountRobot,
+        CapabilityFields,
+        LoginPayload,
+    )
     from roombapy_cloud.commands import CommandRegion
     from roombapy_cloud.estimates import TimeEstimateReport
     from roombapy_cloud.maps import MapRecord, Room
@@ -4105,6 +4111,105 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(result.count("Jobs 0"), 2)
         self.assertEqual(result.count("Runtime unknown"), 2)
+
+    async def test_older_classics_operate_without_persistent_map_requests(
+        self,
+    ) -> None:
+        # Constructed capability variants from Classic 7.18. The 9xx 2.4.6-3
+        # shadow table includes cleanSchedule, binPause and schedHold.
+        cases: tuple[
+            tuple[
+                str,
+                CapabilityFields,
+                tuple[bool | None, bool | None, bool | None],
+            ],
+            ...,
+        ] = (
+            ("R980020", {"maps": 1}, (True, False, False)),
+            ("R960020", {"maps": 2}, (True, True, False)),
+            ("R960020", {"maps": 4, "pmaps": 5}, (False, True, False)),
+            ("e515020", {"maps": 0}, (False, False, False)),
+            ("R675020", {}, (None, None, None)),
+        )
+        self.reported = {
+            "binPause": True,
+            "schedHold": False,
+            "cleanSchedule": {
+                "cycle": ["none", "clean"] + ["none"] * 5,
+                "h": [0, 9] + [0] * 5,
+                "m": [0, 30] + [0] * 5,
+            },
+        }
+        self.response_overrides["/v1/robots/upstairs/parts"] = {
+            "parts": [
+                {"part_id": "filter", "count_type": "minutes", "counter": 0}
+            ]
+        }
+        for sku, cap, expected in cases:
+            with self.subTest(sku=sku, cap=cap):
+                login = login_response()
+                login["robots"] = {
+                    "upstairs": {
+                        "sku": sku,
+                        "password": "dummy",
+                        "svcDeplId": "demo",
+                        "cap": cap,
+                    }
+                }
+                login["connection_tokens"] = self.tokens
+                self.response_overrides["/v2/login"] = login
+                (robot,) = await self.client.robots(refresh=True)
+                self.paths.clear()
+                features = robot.capabilities
+                self.assertEqual(
+                    (
+                        features.supports_static_maps,
+                        features.supports_static_umf_maps,
+                        features.supports_persistent_maps,
+                    ),
+                    expected,
+                )
+                self.assertIs(features.schedule_type, ScheduleType.ONCE_DAILY)
+                async with asyncio.timeout(8):
+                    await self.client.start(robot)
+                    topic, body = await self.messages.get()
+                    self.assertEqual(topic, "test/robots/things/upstairs/cmd")
+                    self.assertIs(type(body.pop("time")), int)
+                    self.assertEqual(
+                        body, {"command": "start", "initiator": "rmtApp"}
+                    )
+                    settings = await self.client.settings(robot)
+                    schedule = await self.client.schedule(
+                        robot, resolve_names=True, include_hold=True
+                    )
+                self.assertIs(settings.pause_on_full_bin, True)
+                (entry,) = present(schedule.active_entries())
+                self.assertEqual(entry.days, {Day.MONDAY})
+                self.assertEqual(entry.local_time, time(9, 30))
+                self.assertIs(entry.command.name, CommandName.CLEAN)
+                (job,) = await self.client.mission_history(
+                    robot, resolve_names="historical"
+                )
+                self.assertEqual(job.number, 7)
+                self.assertEqual(job.cleaning_minutes, 0)
+                self.assertIsNone(job.visits)
+                (part,) = await self.client.part_life(robot)
+                self.assertEqual((part.part_id, part.counter), ("filter", 0))
+                self.assertEqual(
+                    self.paths,
+                    [
+                        "/v1/upstairs/missionhistory",
+                        "/v1/robots/upstairs/parts",
+                    ],
+                )
+
+    async def test_empty_map_inventory_preserves_persistent_capability(
+        self,
+    ) -> None:
+        self.response_overrides["/v1/downstairs/pmaps"] = []
+        self.assertEqual(await self.client.smart_maps(self.first), [])
+        self.assertIs(self.first.capabilities.supports_persistent_maps, True)
+        self.assertIs(self.first.capabilities.supports_clean_zones, True)
 
     async def test_start_uses_robot_preferences_by_default(self):
         async with asyncio.timeout(8):

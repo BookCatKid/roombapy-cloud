@@ -59,6 +59,35 @@ class UpcomingCleanings(unittest.TestCase):
         robot_id="unit",
     )
 
+    def test_recurrence_is_independent_of_command_encoding(self) -> None:
+        # Soho's weekday string command and a one-time object command.
+        plan = schedule(
+            {
+                "enabled": True,
+                "type": 0,
+                "start": {"day": [1, 2, 3, 4, 5], "hour": 9, "min": 0},
+                "cmdStr": "{'command':'start'}",
+            },
+            {
+                "enabled": True,
+                "type": 1,
+                "start": {"day": [1], "hour": 12, "min": 0},
+                "cmd": {"command": "start"},
+            },
+        )
+        starts = present(
+            plan.upcoming_cleanings(
+                state(0),
+                self.settings,
+                after=datetime(2026, 1, 5, tzinfo=UTC),
+                until=datetime(2026, 1, 13, tzinfo=UTC),
+            )
+        )
+        self.assertEqual(
+            [(s.starts_at.day, s.starts_at.hour) for s in starts],
+            [(5, 9), (5, 12), (6, 9), (7, 9), (8, 9), (9, 9), (12, 9)],
+        )
+
     def test_robot_week_rollover_uses_local_time_and_skips_disabled_entries(
         self,
     ) -> None:

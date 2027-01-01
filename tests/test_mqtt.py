@@ -784,7 +784,10 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         current = "test/iot/things/downstairs/shadow/name/ro-currentstate"
         legacy = "test/iot/things/upstairs/shadow"
         self.shadow_reports = {
-            services + "/get": {"optFeats": {"odoaLite": {"enabled": False}}},
+            services + "/get": {
+                "optFeats": {"odoaLite": {"enabled": False}},
+                "smartHome": {"homeMonitoringAllowed": False},
+            },
             current + "/get": {
                 "svcEndpoints": {"svcDeplId": "reported-deployment"},
                 "streamingVideoStatus": {"channel": "private-channel"},
@@ -800,6 +803,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             initial = await anext(stream)
             self.assertIs(initial.obstacle_avoidance_lite_enabled, False)
             self.assertIsNone(initial.subscription_enabled)
+            self.assertIs(initial.home_monitoring_allowed, False)
             await self.publish_shadow_update(
                 {
                     "reported": {
@@ -811,10 +815,12 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             )
             changed = await anext(stream)
             self.assertIs(changed.subscription_enabled, False)
+            self.assertIs(changed.home_monitoring_allowed, False)
             self.assertIs(changed.obstacle_avoidance_lite_enabled, False)
             self.assertEqual(changed.version, 2)
             subscription = await self.client.services(shared)
             self.assertIs(subscription.subscription_enabled, True)
+            self.assertIsNone(subscription.home_monitoring_allowed)
             state = await self.client.state(named)
             self.assertEqual(
                 state.service_deployment_id, "reported-deployment"

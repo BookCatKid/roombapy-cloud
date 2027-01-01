@@ -236,6 +236,10 @@ class _OptionalFeatures(TypedDict, total=False):
     raas: _EnabledFeature
 
 
+class _SmartHome(TypedDict, total=False):
+    homeMonitoringAllowed: bool
+
+
 class _ServiceEndpoints(TypedDict):
     svcDeplId: str
 
@@ -251,6 +255,7 @@ class ReportedFields(
     total=False,
 ):
     optFeats: _OptionalFeatures
+    smartHome: _SmartHome
     svcEndpoints: _ServiceEndpoints
     streamingVideoStatus: _StreamingVideoStatus
     teaming: TeamingFields
@@ -1192,10 +1197,16 @@ class BatteryType(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class RobotServices(_Snapshot):
-    """Optional service flags from the robot, independent of its capabilities."""
+    """Optional service flags from the robot.
+
+    home_monitoring_allowed reports service permission for Remote Check In.
+    True alone does not establish camera activation or stream availability.
+    None means the robot did not report permission.
+    """
 
     obstacle_avoidance_lite_enabled: bool | None
     subscription_enabled: bool | None
+    home_monitoring_allowed: bool | None
     version: int | None
 
 
@@ -1203,11 +1214,17 @@ def parse_services(
     snapshot: ShadowSnapshot, *, robot_id: str | None = None
 ) -> RobotServices:
     """Read Classic optional features from ro-services or the shared shadow."""
-    features = snapshot["state"]["reported"].get("optFeats")
+    reported = snapshot["state"]["reported"]
+    features = reported.get("optFeats")
     return RobotServices(
         timestamp=datetime.fromtimestamp(snapshot["timestamp"], UTC),
         robot_id=robot_id,
         version=snapshot.get("version"),
+        home_monitoring_allowed=reported["smartHome"].get(
+            "homeMonitoringAllowed"
+        )
+        if "smartHome" in reported
+        else None,
         obstacle_avoidance_lite_enabled=features["odoaLite"]["enabled"]
         if features is not None and "odoaLite" in features
         else None,

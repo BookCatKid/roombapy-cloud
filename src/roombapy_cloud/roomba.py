@@ -613,7 +613,7 @@ class RoombaCloudClient(Gateway):
         return await shadows.connectivity(robot)
 
     async def services(self, robot: AccountRobot) -> RobotServices:
-        """Read reported subscription and obstacle avoidance service flags."""
+        """Read service flags including permission for Remote Check In."""
         shadows, robot = await self._shadows(robot)
         return await shadows.services(robot)
 

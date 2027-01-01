@@ -275,13 +275,15 @@ class Maintenance(unittest.TestCase):
             {
                 "robot_id": "robot",
                 "parts": [
-                    {**base, "count_used": 0},
+                    {**base, "count_used": 0, "minutes_remaining": 90},
                     {**base, "count_remaining": 0, "count_used": None},
                     {**base, "count_remaining": None},
                 ],
             }
         )
         self.assertEqual((unused.used, unused.remaining), (0, None))
+        self.assertEqual(unused.reported_minutes_remaining, 90)
+        self.assertIsNone(exhausted.reported_minutes_remaining)
         self.assertEqual((exhausted.used, exhausted.remaining), (None, 0))
         self.assertEqual((unknown.used, unknown.remaining), (None, None))
 

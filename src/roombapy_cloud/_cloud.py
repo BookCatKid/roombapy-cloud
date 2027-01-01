@@ -82,10 +82,11 @@ from .maintenance import (
     MaintenanceThreshold,
     MaintenanceThresholdReport,
     PartLife,
+    PartsCatalog,
     PartsResponse,
-    parse_maintenance_parts,
     parse_maintenance_thresholds,
     parse_part_life,
+    parse_parts_catalog,
 )
 from .maps import (
     MapRecord,
@@ -1835,10 +1836,19 @@ class Gateway:
         Set include_life to request the robot's part counters in a second call.
         Catalog entries without a matching counter retain life=None.
         """
+        catalog = await self.maintenance_catalog(
+            robot, include_life=include_life
+        )
+        return list(catalog.parts)
+
+    async def maintenance_catalog(
+        self, robot: AccountRobot, *, include_life: bool = False
+    ) -> PartsCatalog:
+        """Read localized parts and the product link, optionally with counters."""
         response = await self._parts_catalog(robot, 2)
         data = cast("MaintenanceCatalog", response.json())
         counters = await self.part_life(robot) if include_life else ()
-        return parse_maintenance_parts(
+        return parse_parts_catalog(
             data, robot_id=robot.robot_id, counters=counters
         )
 

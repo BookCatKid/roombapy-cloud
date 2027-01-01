@@ -27,6 +27,8 @@ class PartLocation(StrEnum):
 
 
 class PartResetBy(StrEnum):
+    """Who may reset the counter in Classic, not a last-service audit log."""
+
     USER = "user"
     CLOUD = "cloud"
 
@@ -96,7 +98,13 @@ def parse_maintenance_thresholds(
 
 @dataclass(frozen=True, slots=True)
 class PartLife:
-    """One robot's part counter in the reported unit, with a UTC update time."""
+    """One robot's part counter in the reported unit, with a UTC update time.
+
+    used and remaining are independent readings. None means unreported.
+    reported_minutes_remaining keeps the separate legacy minutes reading.
+    It never fills a missing remaining count. updated_at does not establish
+    when the part was last serviced.
+    """
 
     robot_id: str
     part_id: str
@@ -107,6 +115,7 @@ class PartLife:
     updated_at: datetime | None
     counter: int
     reset_by: PartResetBy | str | None = None
+    reported_minutes_remaining: int | None = None
 
     @property
     def user_resettable(self) -> bool | None:
@@ -136,7 +145,11 @@ class PartLife:
 
 @dataclass(frozen=True, slots=True)
 class MaintenancePart:
-    """Localized Classic catalog entry with service intervals in the original text."""
+    """Localized Classic catalog entry, optionally joined to its counter.
+
+    Text IDs are localization references, not translated labels. skus keeps
+    catalog order and duplicates. None means the entry supplied no SKUs.
+    """
 
     part_id: str
     name: str
@@ -146,6 +159,21 @@ class MaintenancePart:
     replacement_interval: str | None
     life: PartLife | None = None
     location: PartLocation = PartLocation.ROBOT
+    skus: tuple[str, ...] | None = None
+    buy_url: str | None = None
+    health_image: str | None = None
+    health_description_id: str | None = None
+    name_id: str | None = None
+    cleaning_interval_id: str | None = None
+    replacement_interval_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PartsCatalog:
+    """Catalog for one product. buy_parts_url is independent of part links."""
+
+    parts: tuple[MaintenancePart, ...]
+    buy_parts_url: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,15 +201,27 @@ class MaintenanceAlert:
 class MaintenanceCatalogPart(TypedDict, total=False):
     part_id: str
     part_name: str
-    part_category: str
+    part_category: str | None
     image: str
     guide_url: str
-    clean_interval: str
-    replace_interval: str
+    clean_interval: str | None
+    replace_interval: str | None
+    sku: str | None
+    buy_url: str | None
+    robot_health_image: str | None
+    robot_health_description_id: str | None
+    part_name_id: str | None
+    clean_interval_text_id: str | None
+    replace_interval_text_id: str | None
 
 
 class MaintenanceCatalog(TypedDict):
     parts: list[MaintenanceCatalogPart]
+    buyPartsUrl: NotRequired[str | None]
+
+
+def _catalog_link(value: str | None) -> str | None:
+    return None if value in ("", "TBD") else value
 
 
 def parse_maintenance_parts(
@@ -202,19 +242,25 @@ def parse_maintenance_parts(
         part_id = row.get("part_id")
         name = row.get("part_name")
         image = row.get("image")
-        guide = row.get("guide_url")
-        if not part_id or not name or not image or not guide or guide == "TBD":
+        guide = _catalog_link(row.get("guide_url"))
+        if not part_id or not name or not image or not guide:
             continue
-        clean = row.get("clean_interval")
-        replace = row.get("replace_interval")
+        sku = row.get("sku")
         result.append(
             MaintenancePart(
                 part_id=part_id,
                 name=name,
                 image=image,
                 guide_url=guide,
-                cleaning_interval=clean,
-                replacement_interval=replace,
+                cleaning_interval=row.get("clean_interval"),
+                replacement_interval=row.get("replace_interval"),
+                skus=tuple(sku.split(",")) if sku else None,
+                buy_url=_catalog_link(row.get("buy_url")),
+                health_image=row.get("robot_health_image"),
+                health_description_id=row.get("robot_health_description_id"),
+                name_id=row.get("part_name_id"),
+                cleaning_interval_id=row.get("clean_interval_text_id"),
+                replacement_interval_id=row.get("replace_interval_text_id"),
                 life=by_id.get(part_id),
                 location=PartLocation.DOCK
                 if row.get("part_category") == "dock"
@@ -222,6 +268,20 @@ def parse_maintenance_parts(
             )
         )
     return result
+
+
+def parse_parts_catalog(
+    data: MaintenanceCatalog,
+    *,
+    robot_id: str,
+    counters: Iterable[PartLife] = (),
+) -> PartsCatalog:
+    return PartsCatalog(
+        tuple(
+            parse_maintenance_parts(data, robot_id=robot_id, counters=counters)
+        ),
+        _catalog_link(data.get("buyPartsUrl")),
+    )
 
 
 class PartCounterRecord(TypedDict):
@@ -273,6 +333,7 @@ def parse_part_life(
                 else reset_by,
                 used=part.get("count_used"),
                 remaining=part.get("count_remaining"),
+                reported_minutes_remaining=part.get("minutes_remaining"),
                 updated_at=None
                 if updated is None
                 else datetime.fromtimestamp(updated, UTC),

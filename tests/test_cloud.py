@@ -763,6 +763,58 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         for value in (None, "all"):
             self.assertRaises(ValueError, history_limit, value)
 
+    async def test_catalog_keeps_product_and_part_links_separate(self) -> None:
+        # The US Combo j9+ catalog lists two SKUs for the cleaning pad.
+        (combo,) = read_inventory(
+            {"robots": {"unit": {"sku": "c975840", "password": "dummy"}}}
+        ).robots
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            self.assertEqual(request.url.path, "/v2/en/US/c975840/parts")
+            self.assertNotIn("authorization", request.headers)
+            return httpx.Response(
+                200,
+                json={
+                    "buyPartsUrl": "https://example.org/catalog",
+                    "parts": [
+                        {
+                            "part_id": "135",
+                            "part_name": "care_cleaning_pad_dmc",
+                            "sku": "4785885,4785886",
+                            "part_category": None,
+                            "part_name_id": "pad",
+                            "clean_interval_text_id": "wash",
+                            "replace_interval_text_id": "replace",
+                            "image": "pad.png",
+                            "guide_url": "https://example.org/guide",
+                            "robot_health_image": "health.png",
+                            "robot_health_description_id": "care",
+                            "buy_url": "https://example.org/pads",
+                        }
+                    ],
+                },
+            )
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(respond)
+        ) as http:
+            cloud = Gateway(
+                http, app_id="demo", country_code="US", language_tag="en"
+            )
+            catalog = await cloud.maintenance_catalog(combo)
+        (pad,) = catalog.parts
+        self.assertEqual(catalog.buy_parts_url, "https://example.org/catalog")
+        self.assertEqual(pad.buy_url, "https://example.org/pads")
+        self.assertEqual(pad.guide_url, "https://example.org/guide")
+        self.assertEqual(pad.skus, ("4785885", "4785886"))
+        self.assertEqual(pad.part_id, "135")
+        self.assertEqual(pad.health_image, "health.png")
+        self.assertEqual(pad.health_description_id, "care")
+        self.assertEqual(pad.name_id, "pad")
+        self.assertEqual(pad.cleaning_interval_id, "wash")
+        self.assertEqual(pad.replacement_interval_id, "replace")
+        self.assertIs(pad.location, PartLocation.ROBOT)
+
     async def test_localized_maintenance_parts_join_counters_by_id(self):
         requests: list[str] = []
 
@@ -842,6 +894,8 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         self.assertIs(life.category, PartCategory.REPLACEMENT)
         self.assertEqual(brush.cleaning_interval, "Weekly")
         self.assertIsNone(brush.life)
+        self.assertIsNone(brush.skus)
+        self.assertIsNone(brush.buy_url)
         self.assertEqual(part.name, "Filter")
         self.assertEqual(part.replacement_interval, "Every two months")
         self.assertIsNone(part.cleaning_interval)

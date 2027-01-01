@@ -154,7 +154,9 @@ class CaptureBaseline(unittest.TestCase):
         for part, row in zip(counters, response["parts"], strict=True):
             self.assertEqual(part.unit, "minutes")
             assert "minutes_remaining" in row
-            self.assertEqual(part.remaining, row["minutes_remaining"])
+            self.assertEqual(
+                part.reported_minutes_remaining, row["minutes_remaining"]
+            )
 
 
 @unittest.skipUnless(MQTT.is_dir(), "Private j7 shadow unavailable")

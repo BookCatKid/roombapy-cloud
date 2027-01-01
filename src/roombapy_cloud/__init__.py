@@ -62,7 +62,12 @@ from .households import Household, ScheduledDoNotDisturb, ScheduledSmartClean
 from .jobs import CurrentJob, JobOptions, JobTargetOptions
 from .lights import ChargingLightPattern
 from .login import AppInfo, GigyaIdentity
-from .maintenance import MaintenanceAlert, MaintenancePart, PartLife
+from .maintenance import (
+    MaintenanceAlert,
+    MaintenancePart,
+    PartLife,
+    PartsCatalog,
+)
 from .map_differences import compare_map_revisions
 from .map_export import export_map_svg
 from .maps import (
@@ -260,6 +265,7 @@ __all__ = [
     "OperatingMode",
     "PadWetness",
     "PartLife",
+    "PartsCatalog",
     "PassOverlap",
     "PreparedCleaning",
     "ReasonCode",

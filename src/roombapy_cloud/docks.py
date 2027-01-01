@@ -57,7 +57,12 @@ class DockMode(StrEnum):
 
 
 class DockState(IntEnum):
-    """Classic fault meanings. A nearly full bag still permits evacuation."""
+    """Dock states reported by the Classic SDK.
+
+    The app describes VACUUM_INOPERABLE (352) as a sealing problem and
+    PARTIAL_CLOG (355) as a warning that the bag may be getting full.
+    The latter still permits evacuation.
+    """
 
     UNKNOWN = 300
     READY = 301
@@ -67,10 +72,10 @@ class DockState(IntEnum):
     UPGRADING = 305
     BAG_MISSING = 350
     CLOGGED = 351
-    SEALING_PROBLEM = 352
+    VACUUM_INOPERABLE = 352
     BAG_FULL = 353
     MOTOR_FAILURE = 354
-    BAG_NEARLY_FULL = 355
+    PARTIAL_CLOG = 355
     COMMUNICATION_FAILURE = 360
     EVACUATION_REPORT_ERROR = 361
     LIFETIME_REPORT_ERROR = 362
@@ -162,7 +167,7 @@ def _evacuation_mode(
     if bin_present is False:
         return DockMode.BIN_MISSING
     match state:
-        case DockState.READY | DockState.UPGRADING | DockState.BAG_NEARLY_FULL:
+        case DockState.READY | DockState.UPGRADING | DockState.PARTIAL_CLOG:
             return DockMode.READY
         case (
             DockState.EVACUATING
@@ -179,7 +184,7 @@ def _evacuation_mode(
             return DockMode.CLOGGED
         case (
             DockState.BAG_MISSING
-            | DockState.SEALING_PROBLEM
+            | DockState.VACUUM_INOPERABLE
             | DockState.MOTOR_FAILURE
             | DockState.COMMUNICATION_FAILURE
             | DockState.HARDWARE_ERROR
@@ -455,7 +460,7 @@ class EvacuationReport:
         if state <= 0 or DockState.UNKNOWN <= state <= DockState.UPGRADING:
             return None
         if state in (
-            DockState.BAG_NEARLY_FULL,
+            DockState.PARTIAL_CLOG,
             DockState.EVACUATION_REPORT_ERROR,
             DockState.LIFETIME_REPORT_ERROR,
             DockState.ALL_REPORTS_ERROR,

@@ -1032,8 +1032,8 @@ class ShadowSnapshots(unittest.TestCase):
         for code, expected, mode in (
             (300, DockState.UNKNOWN, None),
             (301, DockState.READY, DockMode.READY),
-            (352, DockState.SEALING_PROBLEM, DockMode.ERROR),
-            (355, DockState.BAG_NEARLY_FULL, DockMode.READY),
+            (352, DockState.VACUUM_INOPERABLE, DockMode.ERROR),
+            (355, DockState.PARTIAL_CLOG, DockMode.READY),
         ):
             state = parse_current_state(
                 reported_snapshot({"dock": {"state": code}})

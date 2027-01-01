@@ -585,6 +585,21 @@ class ControlClient:
                     settings.pad_drying_allowed is pad_drying_allowed
                 )
             )
+        map_settings, map_checks = self._map_settings(robot, preferences)
+        desired.update(map_settings)
+        checks.extend(map_checks)
+        if not desired:
+            raise ValueError("Supply at least one setting")
+        await self._update_shadow(robot, "rw-settings", desired)
+        return lambda settings: all(check(settings) for check in checks)
+
+    @staticmethod
+    def _map_settings(
+        robot: AccountRobot, preferences: RobotPreferences
+    ) -> tuple[SettingsFields[bool], list[SettingsMatch]]:
+        cap = robot.capabilities
+        desired: SettingsFields[bool] = {}
+        checks: list[SettingsMatch] = []
         if "map_upload_allowed" in preferences:
             map_upload_allowed = _switch(
                 preferences["map_upload_allowed"],
@@ -661,10 +676,7 @@ class ControlClient:
                     settings.tile_scan_allowed is tile_scan_allowed
                 )
             )
-        if not desired:
-            raise ValueError("Supply at least one setting")
-        await self._update_shadow(robot, "rw-settings", desired)
-        return lambda settings: all(check(settings) for check in checks)
+        return desired, checks
 
     async def _update_shadow(
         self,

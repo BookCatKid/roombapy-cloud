@@ -15,9 +15,7 @@ from .geometry import (
 )
 
 
-def export_map_svg(
-    geometry: MapFloor | MapGeometry, *, include_names: bool = False
-) -> str:
+def export_map_svg(geometry: MapFloor, *, include_names: bool = False) -> str:
     """Export a floor plan or a snapshot with its own mission overlays.
 
     Pass snapshot.floor for the floor alone. One drawing unit is one metre.

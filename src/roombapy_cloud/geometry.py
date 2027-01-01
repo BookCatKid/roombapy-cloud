@@ -61,6 +61,12 @@ def _on_edge(ax: float, ay: float, bx: float, by: float, cross: float) -> bool:
     return cross * cross <= epsilon * min(length_sq, distance_product)
 
 
+class PointLocation(StrEnum):
+    INTERIOR = "interior"
+    BOUNDARY = "boundary"
+    EXTERIOR = "exterior"
+
+
 @dataclass(frozen=True, slots=True)
 class MapPolygon:
     """Ordered rings with the repeated closing vertex removed."""
@@ -76,6 +82,10 @@ class MapPolygon:
 
     def contains(self, point: MapPoint) -> bool:
         """Test the polygon interior, excluding edges and holes."""
+        return self.locate(point) is PointLocation.INTERIOR
+
+    def locate(self, point: MapPoint) -> PointLocation:
+        """Classify a point in map axes. Hole edges are also boundaries."""
         inside = False
         for ring in self.outlines:
             ax, ay = ring[-1].x - point.x, ring[-1].y - point.y
@@ -83,12 +93,12 @@ class MapPolygon:
                 bx, by = vertex.x - point.x, vertex.y - point.y
                 cross = ax * by - ay * bx
                 if _on_edge(ax, ay, bx, by, cross):
-                    return False
+                    return PointLocation.BOUNDARY
                 # Count rightward ray crossings, including just one end of an edge.
                 if (ay > 0) != (by > 0) and (cross > 0) == (by > ay):
                     inside = not inside
                 ax, ay = bx, by
-        return inside
+        return PointLocation.INTERIOR if inside else PointLocation.EXTERIOR
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,6 +287,28 @@ class MapFloor:
     floor_types: tuple[FloorSurface, ...] | None
     aggregate_floor_types: tuple[FloorSurface, ...] | None
 
+    def rooms_at(self, point: MapPoint) -> Mapping[str, MapPolygon]:
+        """Return all room interiors containing a point on this revision."""
+        return MappingProxyType(
+            {
+                key: room
+                for key, room in self.rooms.items()
+                if room.contains(point)
+            }
+        )
+
+    def zones_at(self, point: MapPoint) -> Mapping[str, MapZone] | None:
+        """Saved zones containing this point, or None for a missing layer."""
+        if self.zones is None:
+            return None
+        return MappingProxyType(
+            {
+                key: zone
+                for key, zone in self.zones.items()
+                if zone.contains(point)
+            }
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class MapRunLayers:
@@ -310,7 +342,7 @@ class MapRunLayers:
 
 
 @dataclass(frozen=True, slots=True)
-class MapGeometry:
+class MapGeometry(MapFloor):
     """Geometry keyed by object ID within one robot's map revision.
 
     Missing collections are unknown. Detected zones are separate from saved
@@ -325,20 +357,6 @@ class MapGeometry:
     Use floor for saved structure and run_layers for snapshot overlays.
     """
 
-    robot_id: str
-    version: MapVersion
-    format_version: str
-    resolution: float
-    rooms: Mapping[str, MapPolygon]
-    room_suggestions: Mapping[str, tuple[RoomTypeSuggestion, ...]] | None
-    borders: Mapping[str, MapPolygon] | None
-    objects: Mapping[str, MapObject] | None
-    zones: Mapping[str, MapZone] | None
-    keep_out_zones: Mapping[str, MapPolygon] | None
-    observed_zones: Mapping[str, MapZone] | None
-    doors: Mapping[str, MapDoor] | None
-    robot_orientation_rad: float | None
-    user_orientation_rad: float | None
     dock_poses: tuple[MapPose, ...] | None
     start_poses: tuple[MapPose, ...] | None
     end_poses: tuple[MapPose, ...] | None
@@ -353,21 +371,9 @@ class MapGeometry:
     escape_events: tuple[MapEscapeEvent, ...] | None
     ride_up_poses: tuple[MapPose, ...] | None
     frontiers: tuple[tuple[MapPoint, ...], ...] | None
-    floor_types: tuple[FloorSurface, ...] | None
-    aggregate_floor_types: tuple[FloorSurface, ...] | None
     mission_id: str | None = None
     mission_number: int | None = None
     created_at: datetime | None = None
-
-    def rooms_at(self, point: MapPoint) -> Mapping[str, MapPolygon]:
-        """Return all room interiors containing a point on this revision."""
-        return MappingProxyType(
-            {
-                key: room
-                for key, room in self.rooms.items()
-                if room.contains(point)
-            }
-        )
 
     @property
     def floor(self) -> MapFloor:

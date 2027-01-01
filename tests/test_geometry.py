@@ -46,6 +46,7 @@ from roombapy_cloud.geometry import (
     MapPose,
     ModeGeometry,
     PointGeometry,
+    PointLocation,
     SurfaceFields,
     parse_map_geometry,
 )
@@ -347,8 +348,28 @@ class SpatialMaps(unittest.TestCase):
             for point in ((0.5, 1), (2.5, 2), (4, 1), (1.5, 3.25)):
                 self.assertTrue(polygon.contains(MapPoint(*point)))
 
+    def test_saved_zone_and_room_can_overlap_without_sharing_identity(
+        self,
+    ) -> None:
+        geometry = self.parse(document())
+        point = MapPoint(2, 0.5)
+        for floor in (geometry, geometry.floor):
+            self.assertEqual(floor.rooms_at(point)["3"].name, "Private room")
+            self.assertEqual(present(floor.zones_at(point))["3"].name, "Table")
+            self.assertEqual(floor.zones_at(MapPoint(3, 0)), {})
+            self.assertIsNone(replace(floor, zones=None).zones_at(point))
+
     def test_diagonal_edges_exclude_only_points_on_the_segment(self):
         triangle = self.parse(document()).rooms["4"]
+        self.assertIs(
+            triangle.locate(MapPoint(3.5, 1)), PointLocation.BOUNDARY
+        )
+        self.assertIs(
+            triangle.locate(MapPoint(3.5, 1.0001)), PointLocation.INTERIOR
+        )
+        self.assertIs(
+            triangle.locate(MapPoint(3.5, 0.9999)), PointLocation.EXTERIOR
+        )
         self.assertFalse(triangle.contains(MapPoint(3.5, 1)))
         self.assertTrue(triangle.contains(MapPoint(3.5, 1.0001)))
         self.assertFalse(triangle.contains(MapPoint(3.5, 0.9999)))

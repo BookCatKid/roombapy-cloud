@@ -815,6 +815,25 @@ class AndroidExamples(unittest.TestCase):
                     (job,) = (item for item in jobs if item.number == number)
                     self.assertEqual(job.dirt_events, expected)
 
+    def test_wifi_observations_include_zero_minute_runs(self) -> None:
+        with ZipFile(APK) as apk:
+            for family, number, start, end, channel, shares in (
+                ("base", 234, 3, 2, 11, (30, 49, 21, 0, 0)),
+                ("lewis", 144, 2, 2, 36, (0, 46, 54, 0, 0)),
+                ("san_marino", 36, 4, 4, 11, (100, 0, 0, 0, 0)),
+            ):
+                data = simulated_maps(apk, family)
+                jobs = parse_mission_history(
+                    data["GetMissionHistory"]["responseBody"]
+                )
+                (job,) = (m for m in jobs if m.number == number)
+                self.assertEqual(job.wifi_start_bars, start)
+                self.assertEqual(job.wifi_end_bars, end)
+                self.assertEqual(job.wifi_channel, channel)
+                self.assertEqual(job.wifi_histogram, shares)
+                if family == "san_marino":
+                    self.assertEqual(job.reported_duration_minutes, 0)
+
     def test_history_keeps_cleaning_time_separate_from_start_refusals(
         self,
     ) -> None:

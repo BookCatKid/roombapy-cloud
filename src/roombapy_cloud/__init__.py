@@ -94,6 +94,8 @@ from .missions import (
     TimelineEvent,
     TimelineMarker,
     VisitStatus,
+    WifiBars,
+    WifiHistogram,
     ZoneVisit,
     join_mission_details,
 )
@@ -304,6 +306,8 @@ __all__ = [
     "TimelineMarker",
     "VacuumPower",
     "VisitStatus",
+    "WifiBars",
+    "WifiHistogram",
     "Zone",
     "ZoneVisit",
     "compare_map_revisions",

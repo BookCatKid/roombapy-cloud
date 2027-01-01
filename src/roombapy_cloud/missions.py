@@ -1,13 +1,16 @@
 """Classic mission timelines and cleaning history."""
 
+from bisect import bisect_left
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from enum import IntEnum, IntFlag, StrEnum
-from itertools import chain
+from itertools import accumulate, chain
+from math import sqrt
 from typing import (
     TYPE_CHECKING,
     Literal,
+    NamedTuple,
     NotRequired,
     Required,
     Self,
@@ -558,6 +561,51 @@ class MissionMapChanges:
         return self.robot_orientation_rad is not None
 
 
+type WifiBars = Literal[0, 1, 2, 3, 4]
+
+
+class WifiHistogram(NamedTuple):
+    """Reported percentages of Wi-Fi samples, from four bars down to zero.
+
+    Five zeros mean no samples. Statistics use the rounded percentages
+    only when they total 100. They describe bar levels, not signal in dBm,
+    physical coverage or the number of measurements.
+    """
+
+    four_bars: int
+    three_bars: int
+    two_bars: int
+    one_bar: int
+    zero_bars: int
+
+    @property
+    def dominant_percent(self) -> int | None:
+        """Share of the most frequent bar level, including ties."""
+        return max(self) if sum(self) == 100 else None
+
+    @property
+    def median_bars(self) -> float | None:
+        """Midpoint of the two central ranks in the percentage distribution."""
+        if sum(self) != 100:
+            return None
+        cumulative = tuple(accumulate(reversed(self)))
+        return (bisect_left(cumulative, 50) + bisect_left(cumulative, 51)) / 2
+
+    @property
+    def standard_deviation_bars(self) -> float | None:
+        """Population standard deviation of the reported bar levels."""
+        if sum(self) != 100:
+            return None
+        mean = sum(i * share for i, share in enumerate(reversed(self))) / 100
+        return sqrt(
+            sum(
+                (i - mean) ** 2 * share
+                for i, share in enumerate(reversed(self))
+            )
+            / 100
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class Mission(_FinishedEvents):
     """One run with chronological area visits when final events are available.
@@ -582,6 +630,11 @@ class Mission(_FinishedEvents):
     map_changes includes only versions with usable change logs, in report order.
     It is None when no change logs were available. Obstacle sensitivities
     describe the reported categories; None means absent.
+
+    wifi_start_bars and wifi_end_bars are the first and last signal
+    observations (0 to 4). wifi_histogram is None when unreported.
+    wifi_channel is the mission channel number, not the current channel.
+    A reported zero means channel lookup failed. No band is inferred.
     """
 
     number: int
@@ -604,6 +657,10 @@ class Mission(_FinishedEvents):
     started_on_dock: bool
     software_version: str
     maps: tuple[MapVersion, ...] | None
+    wifi_histogram: WifiHistogram | None = None
+    wifi_start_bars: WifiBars | None = None
+    wifi_end_bars: WifiBars | None = None
+    wifi_channel: int | None = None
     paused_minutes: int | None = None
     charging_minutes: int | None = None
     rescues: int | None = None
@@ -1287,6 +1344,9 @@ type _PersistentMaps = dict[str, str] | list[dict[str, str]]
 
 
 class HistoryRecord(TypedDict, total=False):
+    wlBars: list[int]
+    startEndWlBars: list[WifiBars]
+    wifiChannel: int
     nMssn: Required[int]
     startTime: int | None
     timestamp: Required[int]
@@ -2318,12 +2378,11 @@ def parse_mission_history(
 ) -> list[Mission]:
     """Read newest reports first, preserving duplicates and source order for ties.
 
-    Classic has no history pagination, so records are limited to the response
-    window. The app reader stores -1 when startTime is absent; that and an
-    omitted startTime leave started_at unknown. Visit names require a matching
-    robot and map version. Supply the SKU for model-specific history fault
-    numbers. Dock and team reports match by robot ID and mission number within
-    the supplied window.
+    Each call decodes one response window. The app reader stores -1 when
+    startTime is absent. Either case leaves started_at unknown.
+    Visit names require a matching robot and map version.
+    Supply the SKU for model-specific history fault numbers. Dock and team
+    reports match by robot ID and mission number within the supplied window.
     """
 
     versions = _map_versions(smart_maps, robot_id)
@@ -2352,6 +2411,9 @@ def parse_mission_history(
             None if by_mission is None else by_mission.get(row["nMssn"], ())
         )
         error = row["pauseId"]
+        start_bars = end_bars = None
+        if "startEndWlBars" in row:
+            start_bars, end_bars = row["startEndWlBars"]
         finished = _read_timeline(
             row.get("timeline"), versions, model, robot_id
         )
@@ -2389,6 +2451,12 @@ def parse_mission_history(
                 cleaning_minutes=row["runM"],
                 area_sqft=row.get("sqft"),
                 dirt_events=row.get("dirt"),
+                wifi_histogram=WifiHistogram(*row["wlBars"])
+                if "wlBars" in row
+                else None,
+                wifi_start_bars=start_bars,
+                wifi_end_bars=end_bars,
+                wifi_channel=row.get("wifiChannel"),
                 recharges=row.get("chrgs"),
                 evacuations=row.get("evacs"),
                 outcome=MissionOutcome.from_report(row["done"]),

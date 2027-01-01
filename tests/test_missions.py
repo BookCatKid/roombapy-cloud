@@ -15,6 +15,7 @@ from roombapy_cloud import (
     ObstacleSensitivity,
     PassOverlap,
     VisitStatus,
+    WifiHistogram,
     match_mission_history,
 )
 from roombapy_cloud.commands import CommandPayload, CommandPolygon
@@ -62,6 +63,48 @@ TIMELINE: TimelineReport = {"ver": "2.12.3", "nMssn": 1}
 
 
 class MissionHistory(unittest.TestCase):
+    def test_wifi_percentages_and_zero_sample_history(self) -> None:
+        # Classic simulator base 219, a zero-sample Sapphire report and
+        # an older history row without a Wi-Fi report.
+        sampled, empty, missing = parse_mission_history(
+            [
+                {
+                    **MISSION,
+                    "nMssn": 219,
+                    "durationM": 164,
+                    "wlBars": [7, 39, 50, 4, 0],
+                    "startEndWlBars": [3, 0],
+                    "wifiChannel": 11,
+                },
+                {**MISSION, "wlBars": [0, 0, 0, 0, 0]},
+                MISSION,
+            ]
+        )
+        self.assertEqual(sampled.wifi_channel, 11)
+        self.assertEqual(sampled.wifi_start_bars, 3)
+        self.assertEqual(sampled.wifi_end_bars, 0)
+        bars = present(sampled.wifi_histogram)
+        self.assertEqual(bars.three_bars, 39)
+        self.assertEqual(bars.two_bars, 50)
+        self.assertEqual(bars.zero_bars, 0)
+        self.assertEqual(bars.median_bars, 2)
+        self.assertEqual(bars.dominant_percent, 50)
+        no_samples = present(empty.wifi_histogram)
+        self.assertEqual(no_samples, (0, 0, 0, 0, 0))
+        self.assertIsNone(no_samples.dominant_percent)
+        self.assertIsNone(no_samples.median_bars)
+        self.assertIsNone(no_samples.standard_deviation_bars)
+        self.assertIsNone(empty.wifi_start_bars)
+        self.assertIsNone(empty.wifi_end_bars)
+        self.assertIsNone(empty.wifi_channel)
+        self.assertIsNone(missing.wifi_histogram)
+
+    def test_wifi_split_evenly_between_two_levels(self) -> None:
+        bars = WifiHistogram(50, 0, 0, 50, 0)
+        self.assertEqual(bars.median_bars, 2.5)
+        self.assertEqual(bars.standard_deviation_bars, 1.5)
+        self.assertEqual(bars.dominant_percent, 50)
+
     def test_unknown_command_and_event_keep_their_reported_names(self) -> None:
         # Constructed forward-compatible command on a Classic history row.
         (job,) = parse_mission_history(

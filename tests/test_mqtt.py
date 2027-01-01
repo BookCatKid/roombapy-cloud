@@ -521,6 +521,46 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
                 {"machine-learning-parcel": "model-1"},
             )
 
+    async def test_cli_json_reads_reported_fields_without_writes(self) -> None:
+        self.reported = {
+            "softwareVer": "installed",
+            "soundVer": 0,
+            "subModSwVer": {"parcels": {"model": "1"}},
+            "deploymentId": "LANG-private",
+            "deploymentState": 3,
+            "bbmssn": {"nMssn": 0},
+            "schedHold": False,
+            "cleanSchedule2": [
+                {
+                    "start": {"day": [1], "hour": 10, "min": 0},
+                    "cmd": {"command": "start"},
+                    "type": 0,
+                    "enabled": True,
+                }
+            ],
+        }
+        async with asyncio.timeout(15):
+            for command, expected in (
+                ("software", '"parcels": {"model": "1"}'),
+                ("lifetime", '"cleaning_jobs": 0'),
+                ("schedule", '"local_time": "10:00"'),
+                ("timeline", '"kind": "fin"'),
+            ):
+                output = io.StringIO()
+                with self.subTest(command=command), redirect_stdout(output):
+                    await _show(
+                        self.client,
+                        command,
+                        robot_name="Downstairs",
+                        json_output=True,
+                    )
+                    self.assertEqual(
+                        json.loads(output.getvalue())["name"], "Downstairs"
+                    )
+                    self.assertIn(expected, output.getvalue())
+                    self.assertNotIn("LANG-private", output.getvalue())
+        self.assertTrue(self.messages.empty())
+
     async def test_cli_software_distinguishes_installed_firmware_and_update(
         self,
     ):
@@ -3369,6 +3409,20 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
                     show_estimates=True,
                     check_quiet_hours=True,
                 )
+        machine = io.StringIO()
+        with redirect_stdout(machine):
+            await _show(
+                self.client,
+                "upcoming",
+                show_estimates=True,
+                check_quiet_hours=True,
+                json_output=True,
+            )
+        downstairs, upstairs = machine.getvalue().splitlines()
+        self.assertIn('"estimated_minutes": 18', downstairs)
+        self.assertIn('"during_quiet_hours": false', downstairs)
+        self.assertIn('08:15:00+05:30"', downstairs)
+        self.assertEqual(json.loads(upstairs)["upcoming"], [])
         self.assertIn("outside quiet hours", output.getvalue())
         self.assertIn("08:15+05:30", output.getvalue())
         self.assertIn("Kitchen", output.getvalue())

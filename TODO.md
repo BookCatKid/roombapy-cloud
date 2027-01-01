@@ -67,7 +67,6 @@
 - [ ] Compare estimates with observed durations for the same robot, revision, mode and options. Expose confidence, sample count and incomplete coverage instead of promising an exact finish time.
 - [ ] Add portable JSON or CSV exports of normalized mission, area, lifetime and parts results. Define round trips for UTC times, local schedules, durations, unknown enum values and absent data.
 - [ ] Consider explicit caching of immutable map revisions and static catalogs scoped by robot, language and region. Verify invalidation, concurrent callers, cancellation and bounded memory before introducing a cache.
-- [ ] Extend structured output to the other read-only CLI commands. Keep passwords out of command arguments and logs.
 - [ ] Provide offline request previews for favorites, schedules, preferences and commands with scoped names and side effects. Keep execution separate and avoid printing private payloads.
 - [ ] Add runnable examples for a minimal account, named room cleaning preview, multi-robot status, watch cancellation, historical maps and team history when documentation work resumes.
 - [ ] Review interoperability with upstream roombapy for lifecycle, state access, naming and typing. Keep local transport opt-in and never compete with an active local client.

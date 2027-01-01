@@ -2,7 +2,6 @@
 
 import argparse
 import asyncio
-import json
 import sys
 from collections import Counter
 from collections.abc import Iterable
@@ -11,6 +10,7 @@ from enum import Enum
 from getpass import getpass
 from typing import TYPE_CHECKING
 
+from . import _cli_json as output
 from ._cloud import MAX_HISTORY_REPORTS, HistoryLimit, history_limit
 from .account import AccountRobot, resolve_robot
 from .area_history import AreaHistory
@@ -100,10 +100,16 @@ def _estimate_label(estimate: TimeEstimate) -> str:
 
 
 async def _show_maps(
-    client: RoombaCloudClient, robot: AccountRobot, show_estimates: bool
+    client: RoombaCloudClient,
+    robot: AccountRobot,
+    show_estimates: bool,
+    json_output: bool,
 ) -> None:
     supported = robot.capabilities.supports_persistent_maps
     if supported is not True:
+        if json_output:
+            output.emit(robot, supported=supported, maps=None)
+            return
         print(
             "  Map support unknown"
             if supported is None
@@ -111,21 +117,43 @@ async def _show_maps(
         )
         return
     floors = await client.smart_maps(robot)
-    if not floors:
+    if not floors and not json_output:
         print("  No maps")
         return
-    estimates = await client.time_estimates(robot) if show_estimates else ()
+    estimates = (
+        await client.time_estimates(robot) if show_estimates and floors else ()
+    )
+    records: list[dict[str, object]] = []
     for floor in floors:
-        print(" ", floor.name or "Unnamed map")
+        record: dict[str, object] = {"name": floor.name}
+        if not json_output:
+            print(" ", floor.name or "Unnamed map")
         by_area = estimates_by_area(
             estimates, robot_id=robot.robot_id, map_id=floor.version.map_id
         )
-        for label, kind, areas in (
-            ("Rooms", AreaType.ROOM, floor.rooms),
-            ("Zones", AreaType.ZONE, floor.zones),
-            ("Keep-out zones", None, floor.keep_out_zones),
+        for key_name, label, kind, areas in (
+            ("rooms", "Rooms", AreaType.ROOM, floor.rooms),
+            ("zones", "Zones", AreaType.ZONE, floor.zones),
+            ("keep_out_zones", "Keep-out zones", None, floor.keep_out_zones),
         ):
-            if show_estimates and kind and areas:
+            if json_output:
+                record[key_name] = (
+                    None
+                    if areas is None
+                    else [
+                        {
+                            "name": name,
+                            "estimates": [
+                                output.estimate(v)
+                                for v in by_area.get((kind, key), {}).values()
+                            ],
+                        }
+                        if show_estimates and kind is not None
+                        else {"name": name}
+                        for key, name in areas.items()
+                    ]
+                )
+            elif show_estimates and kind and areas:
                 print("   ", label)
                 for key, name in areas.items():
                     variants = by_area.get((kind, key), {})
@@ -144,14 +172,35 @@ async def _show_maps(
                     )
                 )
                 print(f"    {label}  {names or 'none'}")
+        if json_output:
+            records.append(record)
+    if json_output:
+        output.emit(robot, supported=True, maps=records)
 
 
 async def _show_schedule(
-    client: RoombaCloudClient, robot: AccountRobot, show_estimates: bool
+    client: RoombaCloudClient,
+    robot: AccountRobot,
+    show_estimates: bool,
+    json_output: bool,
 ) -> None:
     schedule = await client.schedule(
         robot, resolve_names=True, include_hold=True
     )
+    estimates = (
+        await client.time_estimates(robot)
+        if show_estimates and schedule.entries
+        else None
+    )
+    if json_output:
+        output.emit(
+            robot,
+            on_hold=schedule.on_hold,
+            entries=None
+            if schedule.entries is None
+            else [output.cleaning(e, estimates) for e in schedule.entries],
+        )
+        return
     if schedule.entries is None:
         print("  Schedule unavailable")
         return
@@ -162,7 +211,6 @@ async def _show_schedule(
         "  Schedule hold ",
         {True: "on", False: "off", None: "unknown"}[schedule.on_hold],
     )
-    estimates = await client.time_estimates(robot) if show_estimates else None
     for entry in schedule.entries:
         days = ", ".join(day.name.title() for day in sorted(entry.days))
         stamp = entry.local_time.isoformat(timespec="minutes")
@@ -173,42 +221,66 @@ async def _show_schedule(
 
 
 async def _show_household_schedules(
-    client: RoombaCloudClient, *, quiet_hours: bool
+    client: RoombaCloudClient, *, quiet_hours: bool, json_output: bool
 ) -> None:
     robots = {robot.robot_id: robot for robot in await client.robots()}
     homes = await client.households()
     if not homes:
-        print("No households")
+        if json_output:
+            output.emit(households=[])
+        else:
+            print("No households")
         return
     favorites = () if quiet_hours else await client.favorites()
+    households: list[dict[str, object]] = []
     for home in homes:
-        print(home.name or "Unnamed household")
+        schedules: list[dict[str, object]] = []
+        if not json_output:
+            print(home.name or "Unnamed household")
         entries = (
             await client.do_not_disturb_schedules(home)
             if quiet_hours
             else await client.smart_clean_schedules(home, favorites=favorites)
         )
-        if not entries:
+        if not entries and not json_output:
             print("  No schedules")
         for entry in entries:
             robot = robots.get(entry.robot_id)
             robot_name = robot.name if robot is not None else None
-            days = ", ".join(day.name.title() for day in sorted(entry.days))
             start = entry.local_time.isoformat(timespec="minutes")
-            frequency = "weekly" if entry.repeats_weekly else "once"
-            switch = "enabled" if entry.enabled else "disabled"
             name: str | None
+            extra: dict[str, object]
             if isinstance(entry, DoNotDisturbSchedule):
                 end = entry.end_time.isoformat(timespec="minutes")
+                extra = {"end_time": end}
                 detail = f"{start}-{end}"
                 name = entry.name
             else:
                 name = entry.name or (
                     entry.favorite.name if entry.favorite is not None else None
                 )
+                extra = {"timebox_minutes": entry.timebox_minutes}
                 detail = start
                 if entry.timebox_minutes is not None:
                     detail += f" ({entry.timebox_minutes} min)"
+            if json_output:
+                schedules.append(
+                    {
+                        "robot": robot_name,
+                        "name": name,
+                        "days": [
+                            day.name.lower() for day in sorted(entry.days)
+                        ],
+                        "local_time": start,
+                        "enabled": entry.enabled,
+                        "repeats_weekly": entry.repeats_weekly,
+                        **extra,
+                    }
+                )
+                continue
+            days = ", ".join(day.name.title() for day in sorted(entry.days))
+            frequency = "weekly" if entry.repeats_weekly else "once"
+            switch = "enabled" if entry.enabled else "disabled"
             print(
                 f"  {robot_name or 'Unknown robot'}",
                 name or "Unnamed schedule",
@@ -218,22 +290,35 @@ async def _show_household_schedules(
                 switch,
                 sep=" · ",
             )
+        if json_output:
+            households.append({"name": home.name, "schedules": schedules})
+    if json_output:
+        output.emit(households=households)
 
 
 async def _show_clean_scores(
-    client: RoombaCloudClient, robots: Iterable[AccountRobot]
+    client: RoombaCloudClient,
+    robots: Iterable[AccountRobot],
+    json_output: bool,
 ) -> None:
     maps: list[SmartMap] = []
     for robot in robots:
         if robot.capabilities.supports_persistent_maps is True:
             maps.extend(await client.smart_maps(robot))
     if not maps:
-        print("No maps available for scores")
+        if json_output:
+            output.emit(maps=[])
+        else:
+            print("No maps available for scores")
         return
     scores = await client.clean_scores(maps)
+    records: list[dict[str, object]] = []
     for result in scores.maps:
         if isinstance(result, CleanScoreError):
-            print("  Map score unavailable:", result.code)
+            if json_output:
+                records.append({"error_code": result.code, "rooms": None})
+            else:
+                print("  Map score unavailable:", result.code)
             continue
         names = {
             floor.name
@@ -242,6 +327,21 @@ async def _show_clean_scores(
             and floor.user_map_version_id == result.user_map_version_id
         }
         name = names.pop() if len(names) == 1 else None
+        if json_output:
+            records.append(
+                {
+                    "name": name,
+                    "rooms": [
+                        {
+                            "name": room.name,
+                            "score": room.score,
+                            "updated_at": room.updated_at.isoformat(),
+                        }
+                        for room in result.rooms
+                    ],
+                }
+            )
+            continue
         print(name or "Unnamed map revision")
         for room in result.rooms:
             score = "unknown" if room.score is None else f"{room.score:g}"
@@ -259,7 +359,12 @@ async def _show_clean_scores(
     }
     for map_id in dict.fromkeys(floor.version.map_id for floor in maps):
         if map_id not in returned:
-            print("  Map score not reported")
+            if json_output:
+                records.append({"rooms": None, "reported": False})
+            else:
+                print("  Map score not reported")
+    if json_output:
+        output.emit(maps=records)
 
 
 async def _show_upcoming(
@@ -267,17 +372,32 @@ async def _show_upcoming(
     robot: AccountRobot,
     show_estimates: bool,
     check_quiet_hours: bool,
+    json_output: bool,
 ) -> None:
     starts = await client.upcoming_cleanings(
         robot, resolve_names=True, include_quiet_hours=check_quiet_hours
     )
+    estimates = (
+        await client.time_estimates(robot)
+        if show_estimates and starts
+        else None
+    )
+    if json_output:
+        records: list[dict[str, object]] = []
+        for start in starts or ():
+            record = output.cleaning(start.entry, estimates)
+            record["starts_at"] = start.starts_at.isoformat()
+            if check_quiet_hours:
+                record["during_quiet_hours"] = start.during_quiet_hours
+            records.append(record)
+        output.emit(robot, upcoming=None if starts is None else records)
+        return
     if starts is None:
         print("  Upcoming times unavailable")
         return
     if not starts:
         print("  No active scheduled cleanings")
         return
-    estimates = await client.time_estimates(robot) if show_estimates else None
     for start in starts:
         stamp = start.starts_at.isoformat(sep=" ", timespec="minutes")
         frequency = "weekly" if start.entry.repeats_weekly else "once"
@@ -311,10 +431,13 @@ def _print_cleaning(
 
 
 async def _show_timeline(
-    client: RoombaCloudClient, robot: AccountRobot
+    client: RoombaCloudClient, robot: AccountRobot, json_output: bool
 ) -> None:
     supported = robot.capabilities.supports_mission_timeline
     if supported is not True:
+        if json_output:
+            output.emit(robot, supported=supported, timeline=None)
+            return
         print(
             "  Timeline support unknown"
             if supported is None
@@ -326,7 +449,13 @@ async def _show_timeline(
             robot, timeout=15, resolve_names=True, include_estimate=True
         )
     except TimeoutError:
+        if json_output:
+            output.emit(robot, supported=True, timeline=None, error="timeout")
+            return
         print("  No timeline reply within 15 seconds")
+        return
+    if json_output:
+        output.emit(robot, supported=True, timeline=output.timeline(timeline))
         return
     print(f"  Mission {timeline.number}")
     if timeline.active_area_command is not None:
@@ -366,17 +495,22 @@ async def _show_timeline(
 
 
 async def _show_favorites(
-    client: RoombaCloudClient, show_areas: bool, show_estimates: bool
+    client: RoombaCloudClient,
+    show_areas: bool,
+    show_estimates: bool,
+    json_output: bool,
 ) -> None:
     favorites = await client.favorites(resolve_names=show_areas)
-    if not favorites:
+    if not favorites and not json_output:
         print("No favorites")
         return
     robots = {}
-    if show_areas or show_estimates:
+    if favorites and (show_areas or show_estimates):
         robots = {r.robot_id: r for r in await client.robots()}
     estimates: dict[str, list[TimeEstimate]] = {}
+    records: list[dict[str, object]] = []
     for favorite in favorites:
+        record: dict[str, object] = {"name": favorite.name}
         line = favorite.name or "Unnamed favorite"
         if show_estimates:
             minutes = None
@@ -388,7 +522,24 @@ async def _show_favorites(
                             robots[robot_id]
                         )
                     minutes = favorite.estimated_minutes(estimates[robot_id])
-            line += "  " + _measurement(minutes, " min")
+            if json_output:
+                record["estimated_minutes"] = minutes
+            else:
+                line += "  " + _measurement(minutes, " min")
+        if json_output:
+            if show_areas:
+                record["commands"] = [
+                    {
+                        "robot": output.robot_info(
+                            robots.get(c.robot_id) if c.robot_id else None
+                        ),
+                        "select_all": c.select_all,
+                        "targets": output.targets(c),
+                    }
+                    for c in favorite.commands
+                ]
+            records.append(record)
+            continue
         print(line)
         if not show_areas:
             continue
@@ -406,13 +557,19 @@ async def _show_favorites(
                     else "Area"
                 )
                 print(f"    {label}  {area.name or 'unnamed'}")
+    if json_output:
+        output.emit(favorites=records)
 
 
-def _show_area_summary(history: AreaHistory) -> None:
-    print(
-        f"  Reports {history.report_count}  "
-        + f"Missing timelines {history.missing_timelines}"
-    )
+def _show_area_summary(
+    history: AreaHistory, robot: AccountRobot, json_output: bool
+) -> None:
+    if not json_output:
+        print(
+            f"  Reports {history.report_count}  "
+            + f"Missing timelines {history.missing_timelines}"
+        )
+    records: list[dict[str, object]] = []
     revisions: dict[MapVersion, int] = {}
     for area in history.areas:
         revision = revisions.setdefault(area.version, len(revisions) + 1)
@@ -420,10 +577,28 @@ def _show_area_summary(history: AreaHistory) -> None:
             visit.status.value if visit.status else "unknown"
             for visit in area.visits
         )
+        if json_output:
+            records.append(
+                {
+                    "revision": revision,
+                    "kind": area.kind.name.lower(),
+                    "name": area.name,
+                    "net_seconds": area.net_visit_time.total_seconds(),
+                    "outcomes": outcomes,
+                }
+            )
+            continue
         counts = ", ".join(f"{n} {status}" for status, n in outcomes.items())
         print(
             f"    Map revision {revision}  {area.kind.name.title()}  "
             + f"{area.name or 'unnamed'}  {area.net_visit_time}  {counts}"
+        )
+    if json_output:
+        output.emit(
+            robot,
+            report_count=history.report_count,
+            missing_timelines=history.missing_timelines,
+            areas=records,
         )
 
 
@@ -439,12 +614,20 @@ async def _show_history(
     robot: AccountRobot,
     limit: HistoryLimit,
     show_areas: bool,
+    json_output: bool,
 ) -> None:
-    for mission in await client.mission_history(
+    missions = await client.mission_history(
         robot,
         limit=limit,
         resolve_names="historical" if show_areas else False,
-    ):
+    )
+    if json_output:
+        output.emit(
+            robot,
+            missions=[output.mission(m, areas=show_areas) for m in missions],
+        )
+        return
+    for mission in missions:
         print(f"  {_mission_summary(mission)}")
         if not show_areas:
             continue
@@ -512,9 +695,12 @@ def _show_team_status(team: "TeamSnapshot") -> None:
 
 
 async def _show_dock_history(
-    client: RoombaCloudClient, robot: AccountRobot
+    client: RoombaCloudClient, robot: AccountRobot, json_output: bool
 ) -> None:
     history = await client.dock_history(robot)
+    if json_output:
+        output.emit(robot, **output.dock_history(history))
+        return
     print(
         "  Lifetime evacuations",
         _measurement(history.lifetime_evacuations, ""),
@@ -544,9 +730,12 @@ async def _show_dock_history(
 
 
 async def _show_software(
-    client: RoombaCloudClient, robot: AccountRobot
+    client: RoombaCloudClient, robot: AccountRobot, json_output: bool
 ) -> None:
     software = await client.software(robot)
+    if json_output:
+        output.emit(robot, software=output.software(software))
+        return
     print(
         "  Installed firmware",
         software.version if software.version is not None else "unknown",
@@ -583,9 +772,22 @@ async def _show_software(
 
 
 async def _show_notifications(
-    client: RoombaCloudClient, robot: AccountRobot
+    client: RoombaCloudClient, robot: AccountRobot, json_output: bool
 ) -> None:
     notifications = await client.notifications(robot)
+    if json_output:
+        output.emit(
+            robot,
+            notifications=[
+                {
+                    "starts_at": n.starts_at.isoformat(),
+                    "kind": n.raw_kind,
+                    "state": n.state,
+                }
+                for n in notifications
+            ],
+        )
+        return
     if not notifications:
         print("  No notifications reported")
     for item in notifications:
@@ -612,50 +814,11 @@ def _print_state(update: RobotUpdate, *, json_output: bool) -> None:
     robot = update.robot
     state = update.state
     if json_output:
-        mission = None if state is None else state.mission
-        dock = None if state is None else state.dock
-        print(
-            json.dumps(
-                {
-                    "name": robot.name,
-                    "sku": robot.sku,
-                    "coalesced": update.coalesced,
-                    "error": str(update.error)
-                    if update.error is not None
-                    else None,
-                    "state": None
-                    if state is None
-                    else {
-                        "timestamp": state.timestamp.isoformat(),
-                        "source": state.source.value,
-                        "battery_percent": state.battery_percent,
-                        "bin_present": state.bin_present,
-                        "bin_full": state.bin_full,
-                        "tank_level": state.tank_level,
-                        "mission": None
-                        if mission is None
-                        else {
-                            "number": mission.number,
-                            "cycle": mission.raw_cycle,
-                            "phase": mission.raw_phase,
-                            "error_code": mission.error_code,
-                        },
-                        "dock": None
-                        if dock is None
-                        else {
-                            "known": dock.known,
-                            "state": dock.state,
-                            "error_code": dock.error_code,
-                            "tank_level": dock.tank_level,
-                            "grey_water_level": dock.grey_water_level,
-                            "refill_state": dock.refill_state,
-                            "pad_wash_state": dock.pad_wash_state,
-                            "pad_dry_state": dock.pad_dry_state,
-                        },
-                    },
-                }
-            ),
-            flush=True,
+        output.emit(
+            robot,
+            coalesced=update.coalesced,
+            error=str(update.error) if update.error is not None else None,
+            state=output.state(state),
         )
         return
     print(robot.name or "Unnamed robot", robot.sku)
@@ -705,6 +868,11 @@ async def _show(
                 if robot.capabilities.supports_teaming is False:
                     raise SystemExit("This robot does not support teaming")
                 runs = await client.team_history(robot, limit=limit)
+                if json_output:
+                    output.emit(
+                        robot, runs=[output.team_run(run) for run in runs]
+                    )
+                    return
                 if not runs:
                     print("No team runs reported")
                 for run in runs:
@@ -712,12 +880,30 @@ async def _show(
                 return
             if show_status:
                 reports = await client.team_statuses()
+                if json_output:
+                    output.emit(
+                        teams=[
+                            output.team_status(report) for report in reports
+                        ]
+                    )
+                    return
                 for report in reports:
                     _show_pair(report.vacuum, report.mop)
                     _show_team_status(report)
                 found = bool(reports)
             else:
                 pairs = await client.teaming_pairs()
+                if json_output:
+                    output.emit(
+                        teams=[
+                            {
+                                "vacuum": output.robot_info(vacuum),
+                                "mop": output.robot_info(mop),
+                            }
+                            for vacuum, mop in pairs
+                        ]
+                    )
+                    return
                 for vacuum, mop in pairs:
                     _show_pair(vacuum, mop)
                 found = bool(pairs)
@@ -725,12 +911,16 @@ async def _show(
                 print("No confirmed vacuum and mop pairs")
             return
         if command == "favorites":
-            await _show_favorites(client, show_areas, show_estimates)
+            await _show_favorites(
+                client, show_areas, show_estimates, json_output
+            )
             return
 
         if command in ("quiet-hours", "smart-clean-schedules"):
             await _show_household_schedules(
-                client, quiet_hours=command == "quiet-hours"
+                client,
+                quiet_hours=command == "quiet-hours",
+                json_output=json_output,
             )
             return
 
@@ -755,42 +945,67 @@ async def _show(
             else [await _selected_robot(client, robot_name)]
         )
         if command == "clean-scores":
-            await _show_clean_scores(client, robots)
+            await _show_clean_scores(client, robots, json_output)
             return
         if command == "state":
             for update in await client.states(robots):
                 _print_state(update, json_output=json_output)
             return
         for robot in robots:
-            print(robot.name or "Unnamed robot", robot.sku)
-            if command == "capabilities":
-                _show_capabilities(robot)
+            if not json_output:
+                print(robot.name or "Unnamed robot", robot.sku)
+            if command == "robots":
+                if json_output:
+                    output.emit(robot)
+            elif command == "capabilities":
+                if json_output:
+                    output.emit(robot, capabilities=output.capabilities(robot))
+                else:
+                    _show_capabilities(robot)
             elif command == "history" and area_summary:
                 _show_area_summary(
                     await client.area_history(
                         robot, limit=limit, resolve_names="historical"
-                    )
+                    ),
+                    robot,
+                    json_output,
                 )
             elif command == "history":
-                await _show_history(client, robot, limit, show_areas)
+                await _show_history(
+                    client, robot, limit, show_areas, json_output
+                )
             elif command == "maps":
-                await _show_maps(client, robot, show_estimates)
+                await _show_maps(client, robot, show_estimates, json_output)
             elif command == "timeline":
-                await _show_timeline(client, robot)
+                await _show_timeline(client, robot, json_output)
             elif command == "schedule":
-                await _show_schedule(client, robot, show_estimates)
+                await _show_schedule(
+                    client, robot, show_estimates, json_output
+                )
             elif command == "upcoming":
                 await _show_upcoming(
-                    client, robot, show_estimates, check_quiet_hours
+                    client,
+                    robot,
+                    show_estimates,
+                    check_quiet_hours,
+                    json_output,
                 )
             elif command == "software":
-                await _show_software(client, robot)
+                await _show_software(client, robot, json_output)
             elif command == "dock-history":
-                await _show_dock_history(client, robot)
+                await _show_dock_history(client, robot, json_output)
             elif command == "notifications":
-                await _show_notifications(client, robot)
+                await _show_notifications(client, robot, json_output)
             elif command == "lifetime":
                 totals = await client.lifetime(robot)
+                if json_output:
+                    output.emit(
+                        robot,
+                        runtime_minutes=totals.runtime_minutes,
+                        cleaning_jobs=totals.cleaning_jobs,
+                        area_sqft=totals.area_sqft,
+                    )
+                    continue
                 print(
                     "  Runtime", _measurement(totals.runtime_minutes, " min")
                 )
@@ -798,6 +1013,19 @@ async def _show(
                 print("  Area", _measurement(totals.area_sqft, " ft²"))
             elif command == "maintenance" and alerts_only:
                 alerts = await client.maintenance_alerts(robot)
+                if json_output:
+                    output.emit(
+                        robot,
+                        alerts=[
+                            {
+                                "name": a.name,
+                                "location": a.location,
+                                "life": output.part_life(a.life),
+                            }
+                            for a in alerts
+                        ],
+                    )
+                    continue
                 if not alerts:
                     print("  No critical counters reported")
                 for alert in alerts:
@@ -814,6 +1042,19 @@ async def _show(
                 parts = await client.maintenance_parts(
                     robot, include_life=True
                 )
+                if json_output:
+                    output.emit(
+                        robot,
+                        parts=[
+                            {
+                                "name": p.name,
+                                "location": p.location,
+                                "life": output.part_life(p.life),
+                            }
+                            for p in parts
+                        ],
+                    )
+                    continue
                 if not parts:
                     print("  No maintenance parts")
                 for part in parts:
@@ -873,7 +1114,7 @@ def main() -> None:
     parser.add_argument(
         "--json",
         action="store_true",
-        help="Output state or watch results as JSON lines",
+        help="Output JSON Lines, one record per robot, update or account result",
     )
     parser.add_argument(
         "--country",
@@ -926,8 +1167,6 @@ def main() -> None:
         help="Read the latest gateway reports for each robot in a supported pair.",
     )
     args = parser.parse_args(namespace=_Arguments())
-    if args.json and args.command not in ("state", "watch"):
-        parser.error("--json requires state or watch")
     if args.robot is not None and args.command in (
         "favorites",
         "teams",

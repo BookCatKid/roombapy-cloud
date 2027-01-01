@@ -254,6 +254,110 @@ class CommandLine(unittest.TestCase):
         self.assertNotIn("private", output.getvalue())
         return paths, output.getvalue()
 
+    def test_json_lines_keep_account_data_and_prompt_separate(self) -> None:
+        prompts = io.StringIO()
+        with redirect_stderr(prompts):
+            paths, result = self.run_command("robots", "--json")
+        self.assertEqual(prompts.getvalue(), "Email: ")
+        self.assertEqual(
+            paths, ["/v1/discover/endpoints", "/accounts.login", "/v2/login"]
+        )
+        self.assertEqual(
+            [json.loads(line) for line in result.splitlines()],
+            [
+                {"name": "Downstairs", "sku": "i710020"},
+                {"name": "Upstairs", "sku": "R980020"},
+            ],
+        )
+
+    def test_json_reports_preserve_values_and_use_the_same_requests(
+        self,
+    ) -> None:
+        for command, options, expected in (
+            ("capabilities", (), '"smart_clean": null'),
+            ("maps", (), '"rooms": [{"name": "Kitchen"}]'),
+            ("history", ("--areas", "--limit", "5"), '"net_seconds": 480.0'),
+            ("history", ("--area-summary",), '"missing_timelines": 1'),
+            ("dock-history", ("--robot", "Downstairs"), '"full": false'),
+            ("notifications", (), '"notifications": []'),
+            ("favorites", ("--areas",), '"kind": "zone", "name": "Table"'),
+            ("quiet-hours", (), '"end_time": "07:00"'),
+            ("smart-clean-schedules", (), '"enabled": false'),
+            ("clean-scores", ("--robot", "Downstairs"), '"score": 0'),
+            ("maintenance", ("--country", "GB"), '"counter": 0'),
+            ("maintenance", ("--country", "GB", "--alerts"), '"remaining": 0'),
+            ("teams", (), '"teams": []'),
+            ("teams", ("--history", "Downstairs"), '"mop_missions": null'),
+        ):
+            with (
+                self.subTest(command=command, options=options),
+                redirect_stderr(io.StringIO()),
+            ):
+                paths, _ = self.run_command(command, *options)
+                json_paths, result = self.run_command(
+                    command, *options, "--json"
+                )
+                self.assertEqual(json_paths, paths)
+                self.assertIn(expected, result)
+                records: list[object] = [
+                    json.loads(line) for line in result.splitlines()
+                ]
+                for record in records:
+                    self.assertIsInstance(record, dict)
+
+    def test_json_team_status_includes_each_side_without_raw_shadows(
+        self,
+    ) -> None:
+        robots = {
+            name: {
+                "sku": sku,
+                "password": "private",
+                "name": name,
+                "cap": {"team": 1},
+                "svcDeplId": "demo",
+            }
+            for name, sku in (("vac", "i710020"), ("mop", "m610020"))
+        }
+        with redirect_stderr(io.StringIO()):
+            paths, result = self.run_command(
+                "teams",
+                "--json",
+                "--status",
+                robots=robots,
+                shadows={
+                    "vac": {"connected": True},
+                    "mop": {"connected": False},
+                },
+            )
+        self.assertEqual(len(paths[3:]), 2)
+        snapshot = {
+            "timestamp": "1970-01-01T05:00:01+00:00",
+            "status": None,
+            "reported_at": None,
+            "active": None,
+        }
+        self.assertEqual(
+            json.loads(result)["teams"],
+            [
+                {
+                    "vacuum": {
+                        **snapshot,
+                        "name": "vac",
+                        "sku": "i710020",
+                        "connected": True,
+                    },
+                    "mop": {
+                        **snapshot,
+                        "name": "mop",
+                        "sku": "m610020",
+                        "connected": False,
+                    },
+                    "primary_ready": None,
+                    "matching_team_ids": None,
+                }
+            ],
+        )
+
     def test_robots_needs_no_history_requests(self):
         paths, result = self.run_command("robots")
         self.assertEqual(

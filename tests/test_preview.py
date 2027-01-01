@@ -323,6 +323,49 @@ class CleaningPreviews(unittest.IsolatedAsyncioTestCase):
         )
         self.assertNotIn("/v1/robots/upstairs/time-estimates", self.reads)
 
+    async def test_map_json_keeps_room_and_zone_estimates_separate(
+        self,
+    ) -> None:
+        output = io.StringIO()
+        with redirect_stdout(output):
+            await _show(
+                self.client,
+                "maps",
+                show_estimates=True,
+                json_output=True,
+                robot_name="Downstairs",
+            )
+        good = {
+            "confidence": "GOOD_CONFIDENCE",
+            "passes": None,
+            "operating_mode": None,
+            "vacuum_power": None,
+        }
+        self.assertEqual(
+            json.loads(output.getvalue())["maps"][0]["rooms"],
+            [
+                {
+                    "name": "Kitchen",
+                    "estimates": [
+                        {**good, "minutes": 8},
+                        {
+                            **good,
+                            "confidence": "PARTIAL_CONFIDENCE",
+                            "minutes": 12,
+                            "passes": "double",
+                        },
+                    ],
+                }
+            ],
+        )
+        self.assertEqual(
+            json.loads(output.getvalue())["maps"][0]["zones"],
+            [{"name": "Table", "estimates": [{**good, "minutes": 4}]}],
+        )
+        self.assertEqual(
+            self.reads.count("/v1/robots/downstairs/time-estimates"), 1
+        )
+
     async def test_invalid_targets_never_trigger_an_estimate_request(
         self,
     ) -> None:

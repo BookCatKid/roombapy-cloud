@@ -283,8 +283,8 @@ class ScheduledTeams(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls, ["get"])
 
     async def test_capacity_counts_each_weekday_before_writes(self):
-        self.state["reported"]["cleanSchedule2"] = [self.previous] * 20
-        with self.assertRaisesRegex(ValueError, "21"):
+        self.state["reported"]["cleanSchedule2"] = [self.previous] * 13
+        with self.assertRaisesRegex(ValueError, "14"):
             await self.register()
         self.assertIsNone(self.written)
         self.assertIsNone(self.shadow_update)

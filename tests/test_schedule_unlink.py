@@ -485,8 +485,8 @@ class ScheduleUnlink(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "pending"):
             await self.client.add_scheduled_cleaning(self.robot(), entry)
         del self.snapshot["state"]["desired"]
-        self.snapshot["state"]["reported"]["cleanSchedule2"] = [self.row] * 21
-        with self.assertRaisesRegex(ValueError, "21"):
+        self.snapshot["state"]["reported"]["cleanSchedule2"] = [self.row] * 14
+        with self.assertRaisesRegex(ValueError, "14"):
             await self.client.add_scheduled_cleaning(
                 self.robot(), ScheduledCleaning.weekly({Day.FRIDAY}, time(10))
             )

@@ -731,6 +731,31 @@ class ScheduleWrites(unittest.IsolatedAsyncioTestCase):
             },
         )
 
+    async def test_full_week_of_morning_and_evening_cleanings(self) -> None:
+        # Classic's kScheduleMultipleMappingMaxCount allows fourteen rows.
+        robot = account_robot("unit", ns=1, sched=2)
+        entries = [
+            ScheduledCleaning.weekly({day}, time(hour))
+            for day in Day
+            for hour in (8, 18)
+        ]
+        await self.client.replace_schedule(robot, entries)
+        args, _ = self.publisher.last
+        expected = [
+            {
+                "start": {"day": [day], "hour": hour, "min": 0},
+                "enabled": True,
+                "type": 0,
+                "cmdStr": "{'command': 'start'}",
+            }
+            for day in (1, 2, 3, 4, 5, 6, 0)
+            for hour in (8, 18)
+        ]
+        self.assertEqual(
+            json.loads(args[1])["state"]["desired"]["cleanSchedule2"],
+            expected,
+        )
+
     async def test_multiple_formats_and_named_shadow_routing(self):
         once = ScheduledCleaning(
             days=frozenset({Day.MONDAY}),

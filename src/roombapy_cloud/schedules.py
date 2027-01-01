@@ -234,7 +234,8 @@ class ScheduleRow(TypedDict):
     cmdStr: NotRequired[str]
 
 
-_MAX_ENTRIES = 21
+# Classic 7.18 rejects larger lists even on firmware with 21 slots.
+_MAX_ENTRIES = 14
 _DAYS = (
     Day.SUNDAY,
     Day.MONDAY,
@@ -430,7 +431,7 @@ def _matching_favorite_id(
 def _check_capacity(count: int) -> None:
     if count > _MAX_ENTRIES:
         raise ValueError(
-            f"Multiple schedules allow at most {_MAX_ENTRIES} entries"
+            f"Classic accepts at most {_MAX_ENTRIES} schedule entries"
         )
 
 

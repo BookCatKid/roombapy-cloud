@@ -142,7 +142,7 @@ from .obstacles import (
 from .pads import PadWetness, PassOverlap
 from .preferences import CleaningPasses, CleaningPreferences, VacuumPower
 from .profiles import SuctionLevel
-from .roomba import RobotUpdate, RoombaCloudClient
+from .roomba import FirmwareChange, RobotUpdate, RoombaCloudClient
 from .schedules import (
     ScheduledAreas,
     ScheduledCleaning,
@@ -212,6 +212,7 @@ __all__ = [
     "DockStatus",
     "Favorite",
     "FavoriteDraft",
+    "FirmwareChange",
     "GigyaIdentity",
     "Household",
     "HouseholdHistory",

@@ -1422,6 +1422,10 @@ class WatchRobotShadows(unittest.IsolatedAsyncioTestCase):
         )
         changed = await anext(reports)
         self.assertIs(changed.present, False)
+        self.assertIs(changed.connected, True)
+        self.assertEqual(
+            changed.last_signal_at, datetime.fromtimestamp(95, UTC)
+        )
         self.assertEqual(
             changed.presence_updated_at, datetime.fromtimestamp(95, UTC)
         )
@@ -1432,6 +1436,9 @@ class WatchRobotShadows(unittest.IsolatedAsyncioTestCase):
         cleared = await anext(reports)
         self.assertIsNone(cleared.connected)
         self.assertIsNone(cleared.connection_updated_at)
+        self.assertEqual(
+            cleared.last_signal_at, datetime.fromtimestamp(95, UTC)
+        )
         self.assertEqual(
             cleared.presence_updated_at, datetime.fromtimestamp(95, UTC)
         )
@@ -1458,6 +1465,7 @@ class WatchRobotShadows(unittest.IsolatedAsyncioTestCase):
         )
         initial = await first
         self.assertIs(initial.present, True)
+        self.assertIsNone(initial.last_signal_at)
         self.broker.update(5, {"connectedv2": 0})
         changed = await anext(reports)
         self.assertIs(changed.connected, True)

@@ -1190,6 +1190,22 @@ class RobotConnectivity(_Snapshot):
     presence_updated_at: datetime | None = None
     echo_updated_at: datetime | None = None
 
+    @property
+    def last_signal_at(self) -> datetime | None:
+        """Latest timestamp of a connection, presence or echo observation.
+
+        Includes offline signals. None means no signal has a field timestamp.
+        A later update to an unrelated field does not advance this time.
+        """
+        times = (
+            self.connection_updated_at,
+            self.presence_updated_at,
+            self.echo_updated_at,
+        )
+        return max(
+            (stamp for stamp in times if stamp is not None), default=None
+        )
+
 
 def parse_connectivity(
     snapshot: ShadowSnapshot, *, robot_id: str | None = None

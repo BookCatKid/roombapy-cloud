@@ -6,7 +6,7 @@ This is an unofficial early beta. The target is every connected Classic Roomba a
 
 ## Installation
 
-Python 3.12 or later is required. Once the first beta is published to PyPI, install it with:
+Python 3.12 or later is required. Install it with:
 
 ```sh
 python -m pip install --pre roombapy-cloud

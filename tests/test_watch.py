@@ -1022,12 +1022,31 @@ class WatchRobotShadows(unittest.IsolatedAsyncioTestCase):
                 40, topic=stats, reported={"bbmssn": {"nMssn": 3}}
             )
             self.assertEqual((await pending).runtime_minutes, 67)
-            counters.update(41, {"bbmssn": {"nMssn": 4}})
+            counters.update(
+                41,
+                {
+                    "bbmssn": {"nMssn": 4},
+                    "mssnNavStats": {
+                        "nMssn": 3,
+                        "missionId": "prior",
+                        "mTrk": 88,
+                        "gLmk": 1,
+                        "l_squal": 3,
+                        "h_squal": 63,
+                    },
+                    "bbnav": {"aMtrack": 88, "nGoodLmrks": 1},
+                },
+            )
             changed = await anext(updates)
             self.assertEqual(
                 (changed.runtime_minutes, changed.cleaning_jobs), (67, 4)
             )
 
+            nav = present(changed.mission_navigation)
+            self.assertEqual(nav.mission_number, 3)
+            self.assertEqual(nav.mission_id, "prior")
+            self.assertEqual(nav.high_surface_quality_percent, 63)
+            self.assertEqual(present(changed.navigation).tracking_percent, 88)
             counters.update(43, {"bbmssn": {"nMssn": 6}})
             pending = asyncio.create_task(anext(updates))
             await self.broker.snapshot(

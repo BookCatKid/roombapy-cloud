@@ -199,6 +199,20 @@ class RunCounters(_Runtime, total=False):
     nEvacs: int
 
 
+class _NavigationReport(TypedDict):
+    aMtrack: int
+    nGoodLmrks: int
+
+
+class _MissionNavigationReport(TypedDict):
+    nMssn: int
+    missionId: NotRequired[str]
+    mTrk: int
+    gLmk: int
+    l_squal: int
+    h_squal: int
+
+
 class _MissionCounters(TypedDict, total=False):
     nMssn: int
     nMssnOk: int
@@ -309,6 +323,8 @@ class ReportedFields(
     bbswitch: _SwitchCounters
     bbrun: RunCounters
     bbmssn: _MissionCounters
+    bbnav: _NavigationReport
+    mssnNavStats: _MissionNavigationReport
     bbchg: _ChargeCounters
     bbchg3: _DockingCounters
     tz: _TimeZone
@@ -1767,6 +1783,32 @@ class MaintenanceRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class NavigationReadings:
+    """Optical floor tracking percentage and good visual landmark count.
+
+    These are mission report readings, not lifetime totals. The unnumbered
+    report can differ from the one carrying a mission number.
+    """
+
+    tracking_percent: int
+    good_landmarks: int
+
+
+@dataclass(frozen=True, slots=True)
+class MissionNavigation(NavigationReadings):
+    """Surface quality percentages describe optical sensor samples.
+
+    Sapphire counts samples below 40 as low and above 100 as high. These
+    readings do not measure the probability of a correct map location.
+    """
+
+    mission_number: int
+    mission_id: str | None
+    low_surface_quality_percent: int
+    high_surface_quality_percent: int
+
+
+@dataclass(frozen=True, slots=True)
 class RobotLifetime:
     """Robot counters independent of retained history. Missing totals are unknown.
 
@@ -1805,6 +1847,8 @@ class RobotLifetime:
     thermal_protection_events: int | None = None
     average_cycle_minutes: int | None = None
     charging_errors: int | None = None
+    navigation: NavigationReadings | None = None
+    mission_navigation: MissionNavigation | None = None
     navigation_boots: int | None = None
     mobility_resets: int | None = None
     out_of_memory_events: int | None = None
@@ -1951,6 +1995,22 @@ def parse_robot_lifetime(
         thermal_protection_events=run.get("nOvertemps"),
         average_cycle_minutes=missions.get("aCycleM"),
         charging_errors=charges.get("nChgErr"),
+        navigation=NavigationReadings(
+            tracking_percent=reported["bbnav"]["aMtrack"],
+            good_landmarks=reported["bbnav"]["nGoodLmrks"],
+        )
+        if "bbnav" in reported
+        else None,
+        mission_navigation=MissionNavigation(
+            mission_number=reported["mssnNavStats"]["nMssn"],
+            mission_id=reported["mssnNavStats"].get("missionId"),
+            tracking_percent=reported["mssnNavStats"]["mTrk"],
+            good_landmarks=reported["mssnNavStats"]["gLmk"],
+            low_surface_quality_percent=reported["mssnNavStats"]["l_squal"],
+            high_surface_quality_percent=reported["mssnNavStats"]["h_squal"],
+        )
+        if "mssnNavStats" in reported
+        else None,
         navigation_boots=resets.get("nNavRst"),
         mobility_resets=resets.get("nMobRst"),
         out_of_memory_events=resets.get("nOomRst"),

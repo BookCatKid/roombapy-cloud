@@ -392,6 +392,38 @@ class AndroidExamples(unittest.TestCase):
                         self.assertEqual(record.minutes_since_service, elapsed)
                         self.assertIs(record.notified, False)
 
+    def test_optical_tracking_and_landmarks_are_separate_reports(self) -> None:
+        with ZipFile(APK) as apk:
+            for family, number, tracking, landmarks, low, high in (
+                ("lewis", 234, 7, 24, 90, 0),
+                ("san_marino", 35, 0, 36, 100, 0),
+                ("ruby", 108, 99, 37, 0, 0),
+                ("sapphire", 108, 99, 37, 0, 0),
+                ("topaz", 124, 88, 1, 3, 63),
+            ):
+                with self.subTest(family=family):
+                    stats = parse_robot_lifetime(simulated_shadow(apk, family))
+                    mission = present(stats.mission_navigation)
+                    self.assertEqual(mission.mission_number, number)
+                    self.assertEqual(mission.tracking_percent, tracking)
+                    self.assertEqual(mission.good_landmarks, landmarks)
+                    self.assertEqual(mission.low_surface_quality_percent, low)
+                    self.assertEqual(
+                        mission.high_surface_quality_percent, high
+                    )
+                    if family in ("ruby", "sapphire"):
+                        self.assertEqual(
+                            present(stats.navigation).tracking_percent, 0
+                        )
+                        self.assertEqual(
+                            present(stats.navigation).good_landmarks, 0
+                        )
+                    elif family == "san_marino":
+                        self.assertIsNone(mission.mission_id)
+                        self.assertEqual(
+                            present(stats.navigation).good_landmarks, 36
+                        )
+
     def test_lifetime_counters_across_classic_families(self):
         with ZipFile(APK) as apk:
             for (

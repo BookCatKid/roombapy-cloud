@@ -102,6 +102,22 @@ class MissionOutcome(StrEnum):
         return cls.UNKNOWN
 
 
+class VisitCode(IntEnum):
+    """Detailed area codes from the Sapphire timeline writer.
+
+    REMOVED_FROM_AREA is grouped under UPCOMING by Classic. An intermediate
+    pass can still have more work pending. Codes 2 and 3 remain numeric.
+    """
+
+    FINISHED = 0
+    INTERMEDIATE_PASS = 1
+    REMOVED_FROM_AREA = 4
+    USER_CANCELLED = 5
+    ROBOT_ABORTED = 6
+    USER_SKIPPED = 7
+    BLOCKED_OR_DEPRIORITIZED = 8
+
+
 class VisitStatus(StrEnum):
     """Classic timeline classification for an individual room or zone.
 
@@ -141,6 +157,21 @@ class TimelineErrorType(IntEnum):
     FATAL = 2
     CARPET_DETECTION = 3
     START_REFUSAL = 4
+
+
+class TravelStatus(IntEnum):
+    """Result of a trip. Arrival does not establish a cleaning visit.
+
+    A stopped trip can accompany a user-ended mission. A plan change or
+    another destination can interrupt a trip. Neither identifies why the
+    mission itself ended.
+    """
+
+    ARRIVED = 0
+    FAILED = 1
+    STOPPED = 2
+    SKIPPED = 3
+    INTERRUPTED = 4
 
 
 class TravelDestination(StrEnum):
@@ -201,7 +232,7 @@ class TravelDetails:
     """Reported destination and travel codes, independent of any later visit."""
 
     destination: TravelDestination | str
-    status_code: int | None
+    status_code: TravelStatus | int | None
     reason_code: int | None
     version: MapVersion | None = None
     area_id: str | None = None
@@ -236,7 +267,7 @@ class TravelDetails:
             TravelDestination.POLYGON,
         ):
             return None
-        return self.status_code == 3
+        return self.status_code == TravelStatus.SKIPPED
 
 
 @dataclass(frozen=True, slots=True)
@@ -441,7 +472,7 @@ class AreaCoverage:
 class _Visit(_TimedEvent):
     version: MapVersion
     area_id: str
-    status_code: int | None
+    status_code: VisitCode | int | None
     pass_count: int | None
     interruptions: tuple[MissionInterval, ...] = ()
     name: str | None = None
@@ -452,13 +483,13 @@ class _Visit(_TimedEvent):
     def status(self) -> VisitStatus | None:
         """Timeline status, or None for a missing or unrecognized status code."""
         match self.status_code:
-            case 0 | 1:
+            case VisitCode.FINISHED | VisitCode.INTERMEDIATE_PASS:
                 return VisitStatus.COMPLETE
-            case 2 | 3 | 5 | 6:
+            case 2 | 3 | VisitCode.USER_CANCELLED | VisitCode.ROBOT_ABORTED:
                 return VisitStatus.ERROR
-            case 4:
+            case VisitCode.REMOVED_FROM_AREA:
                 return VisitStatus.UPCOMING
-            case 7 | 8:
+            case VisitCode.USER_SKIPPED | VisitCode.BLOCKED_OR_DEPRIORITIZED:
                 return VisitStatus.SKIPPED
             case _:
                 return None
@@ -982,7 +1013,7 @@ class TimelineEvent:
     area_id: str | None = None
     name: str | None = None
     area_policy: AreaPolicy | None = field(default=None, kw_only=True)
-    status_code: int | None = None
+    status_code: VisitCode | int | None = None
     pass_count: int | None = None
     travel: TravelDetails | None = None
     error_code: int | None = None
@@ -1683,7 +1714,9 @@ def _read_travel(
         smart_map = maps.get(version)
     return TravelDetails(
         destination,
-        status,
+        TravelStatus(status)
+        if status is not None and status in TravelStatus
+        else status,
         reason,
         version,
         area_id,
@@ -1707,7 +1740,7 @@ def _map_versions(
 class _AreaFields(AreaDetails):
     version: MapVersion
     area_id: str
-    status_code: int | None
+    status_code: VisitCode | int | None
     pass_count: int | None
     coverage: AreaCoverage | None
 
@@ -1750,7 +1783,9 @@ def _event_area(
         version=version,
         area_id=key[1],
         **area_details(maps.get(version), *key),
-        status_code=status,
+        status_code=VisitCode(status)
+        if status is not None and status in VisitCode
+        else status,
         pass_count=passes,
         coverage=_area_coverage(area),
     )

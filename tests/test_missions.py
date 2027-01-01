@@ -45,7 +45,9 @@ from roombapy_cloud.missions import (
     TravelDestination,
     TravelDetails,
     TravelFields,
+    TravelStatus,
     TraversalFields,
+    VisitCode,
     VisitFields,
     WaypointFields,
     WaypointTarget,
@@ -1259,6 +1261,30 @@ class MissionHistory(unittest.TestCase):
         self.assertIs(active, second.travel)
         self.assertIsNone(active.dock_reason)
 
+    def test_plan_change_interrupts_a_trip_without_skipping_the_target(
+        self,
+    ) -> None:
+        # Sapphire TimelineHandlers ends open travel with 4 on a plan change.
+        timeline = parse_mission_timeline(
+            {
+                **TIMELINE,
+                "finEvents": [
+                    {
+                        "type": "travel",
+                        "ts": 12,
+                        "ets": 16,
+                        "travel": {"dest": "room", "status": 4, "rid": "7"},
+                    }
+                ],
+            },
+            robot_id="unit",
+        )
+        (interval,) = present(timeline.intervals)
+        trip = present(interval.travel)
+        self.assertIs(trip.status_code, TravelStatus.INTERRUPTED)
+        self.assertIs(trip.skipped, False)
+        self.assertEqual(timeline.visits, ())
+
     def test_skipped_travel_uses_area_status_only(self):
         trips: list[TravelFields] = [
             {"dest": "room", "status": 3},
@@ -2150,6 +2176,7 @@ class MissionHistory(unittest.TestCase):
         self.assertEqual(run.room_visits, ())
         (visit,) = present(run.zone_visits)
         self.assertEqual((visit.status_code, visit.pass_count), (1, 2))
+        self.assertIs(visit.status_code, VisitCode.INTERMEDIATE_PASS)
         self.assertEqual(visit.elapsed, timedelta(seconds=90))
         self.assertEqual(visit.net_elapsed, timedelta(seconds=40))
         self.assertEqual(

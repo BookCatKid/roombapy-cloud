@@ -88,6 +88,8 @@ from roombapy_cloud.missions import (
     TimelineMarker,
     TimelineReport,
     TravelDestination,
+    TravelStatus,
+    VisitCode,
     VisitFields,
     join_mission_details,
     parse_mission_history,
@@ -1205,6 +1207,8 @@ class AndroidExamples(unittest.TestCase):
         jobs = parse_mission_history(data["GetMissionHistory"]["responseBody"])
         (room,) = present(jobs[15].room_visits)
         self.assertEqual(room.elapsed, timedelta(seconds=1094))
+        self.assertIs(room.status_code, VisitCode.REMOVED_FROM_AREA)
+        self.assertIs(room.status, VisitStatus.UPCOMING)
         self.assertEqual(room.net_elapsed, timedelta(seconds=894))
         self.assertEqual(jobs[15].error_time, timedelta(seconds=5411))
         self.assertEqual(jobs[15].paused_minutes, 90)
@@ -2807,6 +2811,8 @@ class AndroidExamples(unittest.TestCase):
                         self.assertEqual(
                             (first.status_code, second.status_code), (1, 0)
                         )
+                        self.assertIs(first.status_code, TravelStatus.FAILED)
+                        self.assertIs(second.status_code, TravelStatus.ARRIVED)
                         self.assertIs(home.destination, TravelDestination.DOCK)
                         self.assertEqual(
                             (home.reason_code, home.status_code), (1, 0)

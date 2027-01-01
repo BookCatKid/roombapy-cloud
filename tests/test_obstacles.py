@@ -26,7 +26,7 @@ from roombapy_cloud import (
     RoombaCloudServiceError,
 )
 from roombapy_cloud._cloud import Gateway
-from roombapy_cloud.account import parse_account_robots
+from roombapy_cloud.account import read_inventory
 from roombapy_cloud.obstacles import (
     parse_obstacle_bundle,
     parse_obstacle_image_metadata,
@@ -515,7 +515,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("cookie", request.headers)
             return httpx.Response(200, content=bundle_bytes)
 
-        robots = parse_account_robots(
+        robots = read_inventory(
             {
                 "robots": {
                     "unit": {
@@ -525,7 +525,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         (robot,) = robots
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(respond),
@@ -567,7 +567,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
             requested = True
             return httpx.Response(500)
 
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {
                 "robots": {
                     "unit": {
@@ -577,7 +577,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(respond),
             base_url="https://gateway.example",
@@ -717,7 +717,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_obstacle_images_require_app_key_and_certificate(self):
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {
                 "robots": {
                     "unit": {
@@ -727,7 +727,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(
@@ -751,7 +751,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
                 await without_cert.obstacle_images(robot, 1)
 
     async def test_rejects_non_https_bundle_url_and_bad_mission_number(self):
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {
                 "robots": {
                     "unit": {
@@ -761,7 +761,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
 
         def respond(request: httpx.Request) -> httpx.Response:
             if request.url.path.endswith("/imagesurl"):

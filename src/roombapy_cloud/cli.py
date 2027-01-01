@@ -300,12 +300,12 @@ def _print_cleaning(
     if estimates is not None:
         line += "  " + _measurement(entry.estimated_minutes(estimates), " min")
     print(line)
-    if entry.command_details.targets:
+    if entry.command.targets:
         print(
             "   ",
             ", ".join(
                 target.name or "unnamed area"
-                for target in entry.command_details.targets
+                for target in entry.command.targets
             ),
         )
 

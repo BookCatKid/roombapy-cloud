@@ -9,7 +9,7 @@ from unittest.mock import patch
 import httpx
 
 from roombapy_cloud import CleaningPasses, FavoriteDraft, RoombaCloudClient
-from roombapy_cloud.account import parse_account_robots
+from roombapy_cloud.account import read_inventory
 from roombapy_cloud.commands import AreaType
 from roombapy_cloud.favorites import parse_favorites
 from roombapy_cloud.maps import parse_smart_maps
@@ -103,7 +103,7 @@ class FavoriteEditor(unittest.IsolatedAsyncioTestCase):
     def test_team_draft_preserves_editor_order_and_per_area_options(
         self,
     ) -> None:
-        robots = parse_account_robots(
+        robots = read_inventory(
             {
                 "robots": {
                     "mop": {"sku": "m610020", "password": "dummy"},
@@ -114,7 +114,7 @@ class FavoriteEditor(unittest.IsolatedAsyncioTestCase):
                     },
                 }
             }
-        )
+        ).robots
         maps = parse_smart_maps(
             [
                 {

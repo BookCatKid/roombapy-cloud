@@ -13,7 +13,6 @@ from .commands import (
     AreaTarget,
     AreaType,
     Cleaning,
-    CommandName,
     CommandPayload,
     MissionCommand,
     PreparedCleaning,
@@ -143,39 +142,33 @@ class ScheduleEntry:
     local_time: time
     enabled: bool
     repeats_weekly: bool
-    command_details: MissionCommand
+    command: MissionCommand
     robot_id: str | None = field(default=None, kw_only=True)
 
     @property
     def needs_area_names(self) -> bool:
-        return self.command_details.needs_area_names(self.robot_id)
+        return self.command.needs_area_names(self.robot_id)
 
     def with_area_names(self, smart_maps: Iterable[SmartMap]) -> Self:
         """Resolve the command's targets against this robot's map revision."""
-        command = self.command_details.with_area_names(
+        command = self.command.with_area_names(
             smart_maps, robot_id=self.robot_id
         )
-        if command is self.command_details:
+        if command is self.command:
             return self
-        return replace(self, command_details=command)
+        return replace(self, command=command)
 
     def estimated_minutes(
         self, estimates: Iterable[TimeEstimate]
     ) -> int | None:
         """Return the configured cleaning estimate independent of holds and enablement."""
-        return command_estimate_minutes(
-            self.command_details, self.robot_id, estimates
-        )
+        return command_estimate_minutes(self.command, self.robot_id, estimates)
 
     @property
     def team_id(self) -> str | None:
         """Identifier linking this start to a scheduled secondary action."""
-        params = self.command_details.parameters
+        params = self.command.parameters
         return params.team_id if params is not None else None
-
-    @property
-    def command(self) -> CommandName:
-        return self.command_details.name
 
 
 @dataclass(frozen=True, slots=True)
@@ -334,15 +327,14 @@ def _multiple_entries(
                 else {"region_id": region["region_id"], "type": AreaType.ROOM}
                 for region in command["regions"]
             ]
-        details = read_command(
-            decoded, robot_id=robot_id, smart_maps=smart_maps
-        )
         entry = ScheduleEntry(
             days=schedule_days(start["day"]),
             local_time=time(start["hour"], start["min"]),
             enabled=row["enabled"],
             repeats_weekly=frequency == 0,
-            command_details=details,
+            command=read_command(
+                decoded, robot_id=robot_id, smart_maps=smart_maps
+            ),
             robot_id=robot_id,
         )
         yield index, entry
@@ -566,7 +558,7 @@ def _multiple_entry(
         "type": 0 if entry.repeats_weekly else 1,
         "start": schedule_start(entry.days, entry.local_time),
     }
-    if robot.schedule_type == ScheduleType.MULTIPLE:
+    if robot.capabilities.schedule_type == ScheduleType.MULTIPLE:
         row["cmd"] = command
     else:
         row["cmdStr"] = _encode_command(command)

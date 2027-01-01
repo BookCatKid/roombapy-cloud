@@ -23,7 +23,7 @@ from roombapy_cloud import (
 from roombapy_cloud.account import (
     AccountRobot,
     CapabilityFields,
-    parse_account_robots,
+    read_inventory,
 )
 from roombapy_cloud.commands import prepare_cleaning
 from roombapy_cloud.docks import DockFields, DockMode
@@ -50,7 +50,7 @@ from tests.fixtures import MISSION_STATUS
 def account_robot(
     sku: str = "i710020", **cap: Unpack[CapabilityFields]
 ) -> AccountRobot:
-    (robot,) = parse_account_robots(
+    (robot,) = read_inventory(
         {
             "robots": {
                 "unit": {
@@ -60,7 +60,7 @@ def account_robot(
                 }
             }
         }
-    )
+    ).robots
     return robot
 
 

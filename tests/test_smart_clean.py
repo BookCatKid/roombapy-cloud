@@ -9,7 +9,7 @@ from unittest.mock import patch
 import httpx
 
 from roombapy_cloud._cloud import Gateway
-from roombapy_cloud.account import AccountRobot, parse_account_robots
+from roombapy_cloud.account import AccountRobot, read_inventory
 from roombapy_cloud.commands import (
     CommandParameters,
     CommandPayload,
@@ -35,7 +35,7 @@ from tests.publisher import PublisherMock
 
 
 def smart_robot(supported: int = 1) -> AccountRobot:
-    (robot,) = parse_account_robots(
+    (robot,) = read_inventory(
         {
             "robots": {
                 "unit": {
@@ -46,7 +46,7 @@ def smart_robot(supported: int = 1) -> AccountRobot:
                 }
             }
         }
-    )
+    ).robots
     return robot
 
 

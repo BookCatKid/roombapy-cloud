@@ -3,7 +3,7 @@
 import unittest
 from typing import TYPE_CHECKING, cast, override
 
-from roombapy_cloud import OperatingMode, PadWetness
+from roombapy_cloud import CommandName, OperatingMode, PadWetness
 from roombapy_cloud.commands import AreaType, CommandParameters, CommandPayload
 from roombapy_cloud.favorites import FavoriteRecord, parse_favorites
 from roombapy_cloud.maps import MapRecord, SmartMap, parse_smart_maps
@@ -110,7 +110,7 @@ class FavoriteCommands(unittest.TestCase):
             }
         )
         (entry,) = present(schedule.entries)
-        self.assertEqual(entry.command_details, mission.command)
+        self.assertEqual(entry.command, mission.command)
         command = present(mission.command)
         self.assertEqual(command.favorite_id, "routine")
         self.assertIs(command.ordered, True)
@@ -154,8 +154,8 @@ class FavoriteCommands(unittest.TestCase):
         self.assertEqual(schedule.entries_for_favorite(other), ())
         # Classic 04f3924c treats the empty link as an ordinary start.
         for index in (1, 3, 4):
-            self.assertIsNone(entries[index].command_details.favorite_id)
-            self.assertEqual(entries[index].command, "start")
+            self.assertIsNone(entries[index].command.favorite_id)
+            self.assertIs(entries[index].command.name, CommandName.START)
 
     def test_invalid_flags_cannot_silently_hide_or_reorder_commands(self):
         with self.assertRaises(TypeError):
@@ -303,7 +303,7 @@ class FavoriteCommands(unittest.TestCase):
         parsed_params = present(parsed_command.parameters)
         self.assertEqual(
             parsed_params,
-            present(schedule.entries)[0].command_details.parameters,
+            present(schedule.entries)[0].command.parameters,
         )
         self.assertIs(parsed_params.high_vacuum, False)
         self.assertIs(parsed_params.automatic_passes_disabled, True)
@@ -493,7 +493,7 @@ class SavedTargetNames(unittest.TestCase):
         ).schedule
         self.assertEqual(
             [
-                present(e.command_details.targets)[0].name
+                present(e.command.targets)[0].name
                 for e in present(schedule.entries)
             ],
             ["Kitchen", "Table", None],

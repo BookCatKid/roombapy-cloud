@@ -7,7 +7,7 @@ import httpx
 
 from roombapy_cloud import MissionInitiator, MissionOutcome
 from roombapy_cloud._cloud import Gateway
-from roombapy_cloud.account import parse_account_robots
+from roombapy_cloud.account import read_inventory
 from roombapy_cloud.docks import (
     DockLifetimeRecord,
     DockState,
@@ -236,7 +236,7 @@ class EvacuationHistory(unittest.TestCase):
             "4816446",
         ):
             with self.subTest(sku=sku):
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {
                         "robots": {
                             "robot": {
@@ -246,7 +246,7 @@ class EvacuationHistory(unittest.TestCase):
                             }
                         }
                     }
-                )
+                ).robots
                 self.assertEqual(
                     robot.supports_dock_evacuation_history,
                     sku not in {"m610820", "R980020", "4816446"},
@@ -278,9 +278,9 @@ class EvacuationRequests(unittest.IsolatedAsyncioTestCase):
                 json=[{**MISSION, "nMssn": 4, "startTime": 1, "done": "cncl"}],
             )
 
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {"robots": {"vacuum": {"sku": "i710020", "password": "dummy"}}}
-        )
+        ).robots
         async with httpx.AsyncClient(
             base_url="https://gateway.example",
             transport=httpx.MockTransport(respond),
@@ -307,9 +307,9 @@ class EvacuationRequests(unittest.IsolatedAsyncioTestCase):
             )
             return httpx.Response(200, json={"EvacReports": []})
 
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {"robots": {"vacuum": {"sku": "i710020", "password": "dummy"}}}
-        )
+        ).robots
         async with httpx.AsyncClient(
             base_url="https://gateway.example/stage",
             transport=httpx.MockTransport(respond),

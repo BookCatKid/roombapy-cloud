@@ -17,7 +17,7 @@ from awscrt.mqtt_request_response import (
 
 from roombapy_cloud import Favorite, ScheduledCleaning, ShadowRejected
 from roombapy_cloud._cloud import Gateway
-from roombapy_cloud.account import AccountRobot, parse_account_robots
+from roombapy_cloud.account import AccountRobot, read_inventory
 from roombapy_cloud.client import ShadowClient
 from roombapy_cloud.commands import CommandPayload
 from roombapy_cloud.favorites import parse_favorites
@@ -144,7 +144,7 @@ class ScheduleUnlink(unittest.IsolatedAsyncioTestCase):
         return response
 
     def robot(self, sched: int = 1, ns: int = 0) -> AccountRobot:
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {
                 "robots": {
                     "unit": {
@@ -154,7 +154,7 @@ class ScheduleUnlink(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         return robot
 
     async def test_unnamed_schedule_keeps_unrelated_entries_and_command_fields(
@@ -331,9 +331,9 @@ class ScheduleUnlink(unittest.IsolatedAsyncioTestCase):
         )
         cloud = Gateway(http, app_id="demo")
         primary = self.robot()
-        (mop,) = parse_account_robots(
+        (mop,) = read_inventory(
             {"robots": {"mop": {"sku": "m610020", "password": "dummy"}}}
-        )
+        ).robots
         action, final, other = await cloud.teaming_configurations(primary)
 
         async def remove(item: TeamingConfiguration) -> bool:

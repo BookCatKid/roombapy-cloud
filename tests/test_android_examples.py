@@ -43,7 +43,7 @@ from roombapy_cloud import (
     robot_actions,
 )
 from roombapy_cloud._cloud import Gateway
-from roombapy_cloud.account import AccountRobot, parse_account_robots
+from roombapy_cloud.account import AccountRobot, read_inventory
 from roombapy_cloud.commands import (
     AreaTarget,
     AreaType,
@@ -165,7 +165,7 @@ def simulated_robot(snapshot: ShadowSnapshot) -> AccountRobot:
     reported = snapshot["state"]["reported"]
     if "sku" not in reported or "cap" not in reported:
         raise AssertionError("Simulator is missing the robot identity")
-    (robot,) = parse_account_robots(
+    (robot,) = read_inventory(
         {
             "robots": {
                 "unit": {
@@ -175,7 +175,7 @@ def simulated_robot(snapshot: ShadowSnapshot) -> AccountRobot:
                 }
             }
         }
-    )
+    ).robots
     return robot
 
 
@@ -970,7 +970,7 @@ class AndroidExamples(unittest.TestCase):
         weekend = present(schedule.entries)[0]
         self.assertEqual(weekend.local_time, time(18))
         self.assertEqual(weekend.days, {Day.SATURDAY, Day.SUNDAY})
-        self.assertEqual(weekend.command_details.targets, command.targets)
+        self.assertEqual(weekend.command.targets, command.targets)
         self.assertEqual(
             [room.area_id for room in present(command.targets)],
             ["2", "8", "9"],
@@ -1525,7 +1525,7 @@ class AndroidExamples(unittest.TestCase):
                     names = [
                         target.name
                         for entry in present(schedule.entries)
-                        for target in entry.command_details.targets or ()
+                        for target in entry.command.targets or ()
                     ]
                     self.assertEqual(
                         names, [rooms[i]["name"] for i in indices]
@@ -1537,7 +1537,7 @@ class AndroidExamples(unittest.TestCase):
                 snapshot = simulated_shadow(apk, family)
                 entries = present(parse_schedule(snapshot).entries)
                 if family == "soho":
-                    params = present(entries[0].command_details.parameters)
+                    params = present(entries[0].command.parameters)
                     self.assertIs(params.vacuum_power, VacuumPower.NORMAL)
                     self.assertIs(params.passes, CleaningPasses.SINGLE)
                     self.assertTrue(params.carpet_boost)
@@ -1545,9 +1545,9 @@ class AndroidExamples(unittest.TestCase):
                     self.assertIs(params.careful_drive, False)
                 else:
                     teams = {
-                        entry.command_details.parameters.team_id
+                        entry.command.parameters.team_id
                         for entry in entries
-                        if entry.command_details.parameters is not None
+                        if entry.command.parameters is not None
                     }
                     self.assertEqual(len(teams), 2)
                     self.assertNotIn(None, teams)
@@ -2684,7 +2684,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                 and "smart_clean_id" in source
             )
             data = row["smart_clean_data"]
-            (robot,) = parse_account_robots(
+            (robot,) = read_inventory(
                 {
                     "robots": {
                         source["robot_id"]: {
@@ -2699,7 +2699,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                         }
                     }
                 }
-            )
+            ).robots
             maps = parse_smart_maps(
                 [
                     {
@@ -2780,7 +2780,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             )["favorites_data"]
         publisher = PublisherMock()
         controls = ControlClient(publisher, robot_topic_prefix="test")
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {
                 "robots": {
                     "unit": {
@@ -2790,7 +2790,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         for index in (3, 4, 5):
             row = rows[index]
             assert "commanddefs" in row
@@ -2867,9 +2867,9 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             )
             return httpx.Response(200, json=payload)
 
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
-        )
+        ).robots
         async with httpx.AsyncClient(
             base_url="https://gateway.example",
             transport=httpx.MockTransport(respond),
@@ -3044,9 +3044,9 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(request.url.raw_path, expected.encode())
             return httpx.Response(200, json=[])
 
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
-        )
+        ).robots
         async with httpx.AsyncClient(
             base_url="https://gateway.example",
             transport=httpx.MockTransport(respond),
@@ -3064,7 +3064,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
         commands = {c["commandId"]: c for c in config["commandList"]}
         publisher = PublisherMock()
         controls = ControlClient(publisher, robot_topic_prefix="test")
-        (device,) = parse_account_robots(
+        (device,) = read_inventory(
             {
                 "robots": {
                     "unit": {
@@ -3074,7 +3074,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         await controls.update_settings(
             device, suction_level=SuctionLevel.TURBO
         )
@@ -3126,7 +3126,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
         routes = {c["commandId"]: c for c in config["commandList"]}
         publisher = PublisherMock()
         controls = ControlClient(publisher, robot_topic_prefix="test")
-        (device,) = parse_account_robots(
+        (device,) = read_inventory(
             {
                 "robots": {
                     "unit": {
@@ -3144,7 +3144,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         avoidance = routes["ODOAMode"]
         assert "networkList" in avoidance and "namedShadow" in avoidance
         self.assertIn("awsIot", avoidance["networkList"])
@@ -3200,7 +3200,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
         routes = {c["commandId"]: c for c in config["commandList"]}
         publisher = PublisherMock()
         controls = ControlClient(publisher, robot_topic_prefix="test")
-        (device,) = parse_account_robots(
+        (device,) = read_inventory(
             {
                 "robots": {
                     "unit": {
@@ -3210,7 +3210,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         route = routes["SetChargingLightRightPattern"]
         assert "networkList" in route and "namedShadow" in route
         self.assertIn("awsIot", route["networkList"])
@@ -3293,9 +3293,9 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             )
             return httpx.Response(200, json=body)
 
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {"robots": {owner: {"sku": body["sku"], "password": "dummy"}}}
-        )
+        ).robots
         async with httpx.AsyncClient(
             base_url="https://gateway.example",
             transport=httpx.MockTransport(respond),
@@ -3346,9 +3346,9 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             )
             return httpx.Response(200, json=body)
 
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {"robots": {owner: {"sku": "i710020", "password": "dummy"}}}
-        )
+        ).robots
         async with httpx.AsyncClient(
             base_url="https://gateway.example",
             transport=httpx.MockTransport(respond),
@@ -3425,9 +3425,9 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             )
             return httpx.Response(200, json=responses[key]["responseBody"])
 
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {"robots": {"vac": {"sku": "i710020", "password": "dummy"}}}
-        )
+        ).robots
         async with httpx.AsyncClient(
             base_url="https://gateway.example",
             transport=httpx.MockTransport(respond),
@@ -3478,14 +3478,14 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                 200, json=responses["GetTeamingConfig"]["responseBody"]
             )
 
-        (robot, partner) = parse_account_robots(
+        (robot, partner) = read_inventory(
             {
                 "robots": {
                     "unit": {"sku": "i710020", "password": "dummy"},
                     "unit2": {"sku": "m610020", "password": "dummy"},
                 }
             }
-        )
+        ).robots
         async with httpx.AsyncClient(
             base_url="https://gateway.example",
             transport=httpx.MockTransport(respond),
@@ -3583,7 +3583,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                 )
             return httpx.Response(200, json=body)
 
-        mop, vac = parse_account_robots(
+        mop, vac = read_inventory(
             {
                 "robots": {
                     "vac": {
@@ -3598,7 +3598,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                     },
                 }
             }
-        )
+        ).robots
         async with httpx.AsyncClient(
             base_url="https://gateway.example",
             transport=httpx.MockTransport(respond),
@@ -3642,9 +3642,9 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                 },
             )
 
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
-        )
+        ).robots
         async with httpx.AsyncClient(
             base_url="https://gateway.example",
             transport=httpx.MockTransport(respond),

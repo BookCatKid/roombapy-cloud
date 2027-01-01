@@ -16,7 +16,7 @@ from roombapy_cloud.account import (
     CapabilityFields,
     DigitalCapabilityFields,
     LoginPayload,
-    parse_account_robots,
+    read_inventory,
 )
 from roombapy_cloud.shadows import parse_identity
 from roombapy_cloud.sku import SkuType
@@ -24,7 +24,7 @@ from roombapy_cloud.sku import SkuType
 
 class AccountRobots(unittest.TestCase):
     def test_robot_name_resolution_requires_an_exact_unique_match(self):
-        robots = parse_account_robots(
+        robots = read_inventory(
             {
                 "robots": {
                     "a": {
@@ -39,7 +39,7 @@ class AccountRobots(unittest.TestCase):
                     },
                 }
             }
-        )
+        ).robots
         self.assertIs(resolve_robot(robots, " Dust Bunny "), robots[1])
         self.assertIs(resolve_robot(robots, "Dust Bunny"), robots[0])
         renamed = replace(robots[1], name=robots[0].name)
@@ -79,7 +79,7 @@ class AccountRobots(unittest.TestCase):
                 },
             ),
         )
-        robots = parse_account_robots(payload)
+        robots = read_inventory(payload).robots
         self.assertEqual(
             {robot.robot_id: robot.user_cert for robot in robots},
             {"a": True, "b": False, "c": False, "d": False},
@@ -104,16 +104,16 @@ class AccountRobots(unittest.TestCase):
             ("t721820", False, False, True),
         ):
             with self.subTest(sku=sku):
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {"robots": {"unit": {"sku": sku, "password": "dummy"}}}
-                )
+                ).robots
                 self.assertIs(robot.supports_vacuuming, vacuums)
                 self.assertIs(robot.supports_mopping, mops)
                 self.assertIs(robot.supports_mowing, mows)
 
     def test_wichita_capabilities_from_login_and_shadow(self) -> None:
         # Classic default SKU and Wichita 1.6.0 handle_egress_cap.
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {
                 "robots": {
                     "yard": {
@@ -123,7 +123,7 @@ class AccountRobots(unittest.TestCase):
                     }
                 }
             }
-        )
+        ).robots
         identity = parse_identity(
             {
                 "timestamp": 1,
@@ -164,7 +164,7 @@ class AccountRobots(unittest.TestCase):
         )
         for digital, expected in cases:
             with self.subTest(digital=digital):
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {
                         "robots": {
                             "unit": {
@@ -174,7 +174,7 @@ class AccountRobots(unittest.TestCase):
                             }
                         }
                     }
-                )
+                ).robots
                 identity = parse_identity(
                     {
                         "timestamp": 1,
@@ -200,7 +200,7 @@ class AccountRobots(unittest.TestCase):
             )
 
     def test_multiple_devices_keep_their_own_deployment_and_capabilities(self):
-        mop, vacuum = parse_account_robots(
+        mop, vacuum = read_inventory(
             {
                 "robots": {
                     "vacuum-test-id": {
@@ -220,7 +220,7 @@ class AccountRobots(unittest.TestCase):
                     },
                 }
             }
-        )
+        ).robots
         self.assertEqual(
             (mop.robot_id, vacuum.robot_id), ("mop", "vacuum-test-id")
         )
@@ -234,10 +234,12 @@ class AccountRobots(unittest.TestCase):
         self.assertEqual(vacuum.name, "Upstairs")
         self.assertIsNone(mop.name)
         self.assertIsNone(mop.software_version)
-        self.assertFalse(mop.supports_named_shadows)
-        self.assertTrue(vacuum.supports_named_shadows)
-        self.assertIs(mop.schedule_type, ScheduleType.MULTIPLE)
-        self.assertIs(vacuum.schedule_type, ScheduleType.MULTIPLE_V3)
+        self.assertFalse(mop.capabilities.supports_named_shadows)
+        self.assertTrue(vacuum.capabilities.supports_named_shadows)
+        self.assertIs(mop.capabilities.schedule_type, ScheduleType.MULTIPLE)
+        self.assertIs(
+            vacuum.capabilities.schedule_type, ScheduleType.MULTIPLE_V3
+        )
         self.assertNotIn("discard-me", str(asdict(vacuum)))
         self.assertIn("Upstairs", repr(vacuum))
         self.assertIn("vacuum-test-id", repr(vacuum))
@@ -253,7 +255,7 @@ class AccountRobots(unittest.TestCase):
             ({"sched": 8}, None),
         )
         for cap, expected in cases:
-            (robot,) = parse_account_robots(
+            (robot,) = read_inventory(
                 {
                     "robots": {
                         "unit": {
@@ -263,7 +265,7 @@ class AccountRobots(unittest.TestCase):
                         }
                     }
                 }
-            )
+            ).robots
             self.assertIs(
                 robot.capabilities.supports_multiple_schedules, expected
             )
@@ -313,13 +315,13 @@ class AccountRobots(unittest.TestCase):
             ("R980020", {}, (single, double), (single, double)),
         )
         for sku, cap, persistent, mission in cases:
-            (robot,) = parse_account_robots(
+            (robot,) = read_inventory(
                 {
                     "robots": {
                         "unit": {"sku": sku, "password": "dummy", "cap": cap}
                     }
                 }
-            )
+            ).robots
             self.assertEqual(robot.cleaning_pass_options, persistent)
             self.assertEqual(robot.mission_pass_options, mission)
 
@@ -332,7 +334,7 @@ class AccountRobots(unittest.TestCase):
             (6, (vacuum, vacuum | mop)),
             (262, (vacuum, vacuum | mop, mop)),
         ):
-            (robot,) = parse_account_robots(
+            (robot,) = read_inventory(
                 {
                     "robots": {
                         "unit": {
@@ -342,11 +344,11 @@ class AccountRobots(unittest.TestCase):
                         }
                     }
                 }
-            )
+            ).robots
             self.assertEqual(robot.cleaning_mode_options, expected)
 
     def test_other_app_and_unusable_entries_are_skipped(self):
-        (classic,) = parse_account_robots(
+        (classic,) = read_inventory(
             {
                 "robots": {
                     "other": {
@@ -370,13 +372,15 @@ class AccountRobots(unittest.TestCase):
                     },
                 }
             }
-        )
+        ).robots
         self.assertEqual(classic.robot_id, "classic")
-        self.assertIs(classic.schedule_type, ScheduleType.ONCE_DAILY)
-        self.assertFalse(classic.supports_named_shadows)
+        self.assertIs(
+            classic.capabilities.schedule_type, ScheduleType.ONCE_DAILY
+        )
+        self.assertFalse(classic.capabilities.supports_named_shadows)
 
     def test_capability_codes_are_not_boolean_flags(self):
-        absent, multiple, unknown = parse_account_robots(
+        absent, multiple, unknown = read_inventory(
             {
                 "robots": {
                     "a": {"sku": "s915820", "password": "dummy"},
@@ -392,14 +396,16 @@ class AccountRobots(unittest.TestCase):
                     },
                 }
             }
+        ).robots
+        self.assertIsNone(absent.capabilities.schedule_type)
+        self.assertIs(
+            multiple.capabilities.schedule_type, ScheduleType.MULTIPLE_V2
         )
-        self.assertIsNone(absent.schedule_type)
-        self.assertIs(multiple.schedule_type, ScheduleType.MULTIPLE_V2)
-        self.assertEqual(unknown.schedule_type, 8)
-        self.assertFalse(unknown.supports_named_shadows)
+        self.assertEqual(unknown.capabilities.schedule_type, 8)
+        self.assertFalse(unknown.capabilities.supports_named_shadows)
 
     def test_empty_account(self):
-        self.assertEqual(parse_account_robots({"robots": {}}), [])
+        self.assertEqual(read_inventory({"robots": {}}).robots, ())
 
     def test_map_variants_are_independent_of_model_and_pmap_level(self):
         for code, expected in (
@@ -410,7 +416,7 @@ class AccountRobots(unittest.TestCase):
             (4, (False, True, False)),
         ):
             with self.subTest(code=code):
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {
                         "robots": {
                             "r": {
@@ -420,7 +426,7 @@ class AccountRobots(unittest.TestCase):
                             }
                         }
                     }
-                )
+                ).robots
                 cap = robot.capabilities
                 self.assertIs(cap.supports_map_upload, code != 0)
                 self.assertEqual(
@@ -431,7 +437,7 @@ class AccountRobots(unittest.TestCase):
                     ),
                     expected,
                 )
-        (unknown,) = parse_account_robots(
+        (unknown,) = read_inventory(
             {
                 "robots": {
                     "r": {
@@ -441,7 +447,7 @@ class AccountRobots(unittest.TestCase):
                     }
                 }
             }
-        )
+        ).robots
         self.assertIsNone(unknown.capabilities.supports_persistent_maps)
         self.assertIsNone(unknown.capabilities.supports_map_upload)
 
@@ -460,7 +466,7 @@ class AccountRobots(unittest.TestCase):
                 cap: CapabilityFields = {"team": 1}
                 if maps is not None:
                     cap["maps"] = maps
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {
                         "robots": {
                             "unit": {
@@ -472,7 +478,7 @@ class AccountRobots(unittest.TestCase):
                             }
                         }
                     }
-                )
+                ).robots
                 self.assertIs(
                     robot.capabilities.supports_guided_mapping, guided
                 )
@@ -492,7 +498,7 @@ class AccountRobots(unittest.TestCase):
             ("i515020", None, False),
         ):
             with self.subTest(sku=sku, version=version):
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {
                         "robots": {
                             "unit": {
@@ -502,7 +508,7 @@ class AccountRobots(unittest.TestCase):
                             }
                         }
                     }
-                )
+                ).robots
                 self.assertIs(
                     robot.capabilities.supports_wifi_heat_maps, expected
                 )
@@ -521,7 +527,7 @@ class AccountRobots(unittest.TestCase):
                 cap: CapabilityFields = (
                     {} if value is None else {"addOnHw": value}
                 )
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {
                         "robots": {
                             "unit": {
@@ -531,13 +537,13 @@ class AccountRobots(unittest.TestCase):
                             }
                         }
                     }
-                )
+                ).robots
                 self.assertIs(robot.capabilities.supports_lapis_bin, supported)
                 self.assertIs(robot.capabilities.lapis_bin_enabled, enabled)
 
     def test_invalid_teaming_flag_does_not_enable_a_pair(self):
         with self.assertRaisesRegex(TypeError, "teaming"):
-            parse_account_robots(
+            read_inventory(
                 {
                     "robots": {
                         "unit": {
@@ -563,7 +569,7 @@ class AccountRobots(unittest.TestCase):
         )
         for raw, expected in cases:
             with self.subTest(cap=raw):
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {
                         "robots": {
                             "unit": {
@@ -573,7 +579,7 @@ class AccountRobots(unittest.TestCase):
                             }
                         }
                     }
-                )
+                ).robots
                 cap = robot.capabilities
                 self.assertEqual(
                     (
@@ -591,7 +597,7 @@ class AccountRobots(unittest.TestCase):
             {"maps": 3, "wDevLoc": 2.0},
         ):
             with self.subTest(cap=cap), self.assertRaises(TypeError):
-                parse_account_robots(
+                read_inventory(
                     {
                         "robots": {
                             "unit": {
@@ -626,7 +632,7 @@ class AccountRobots(unittest.TestCase):
             ("a310020", "i710020", 1, False),
         ):
             with self.subTest(first=first, second=second, flag=flag):
-                a, b = parse_account_robots(
+                a, b = read_inventory(
                     {
                         "robots": {
                             "a": {
@@ -641,7 +647,7 @@ class AccountRobots(unittest.TestCase):
                             },
                         }
                     }
-                )
+                ).robots
                 self.assertIs(a.can_team_with(b), expected)
                 self.assertIs(b.can_team_with(a), expected)
                 self.assertFalse(a.can_team_with(a))
@@ -658,7 +664,7 @@ class AccountRobots(unittest.TestCase):
         )
         for sku, cap, expected in cases:
             with self.subTest(sku=sku, cap=cap):
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {
                         "robots": {
                             "unit": {
@@ -668,7 +674,7 @@ class AccountRobots(unittest.TestCase):
                             }
                         }
                     }
-                )
+                ).robots
                 self.assertIs(
                     robot.capabilities.supports_very_low_power_mode, expected
                 )
@@ -689,7 +695,7 @@ class AccountRobots(unittest.TestCase):
             ("R980020", "v1.9.9", 1, True),
         ):
             with self.subTest(sku=sku, version=version):
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {
                         "robots": {
                             "r": {
@@ -700,7 +706,7 @@ class AccountRobots(unittest.TestCase):
                             }
                         }
                     }
-                )
+                ).robots
                 self.assertIs(robot.capabilities.supports_teaming, expected)
                 self.assertTrue(robot.capabilities.supports_dock_communication)
 
@@ -722,7 +728,7 @@ class AccountRobots(unittest.TestCase):
             (12, {"keep_out", "zones", "order", "learn", "tags"}),
         ):
             with self.subTest(profile=profile):
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {
                         "robots": {
                             "r": {
@@ -732,7 +738,7 @@ class AccountRobots(unittest.TestCase):
                             }
                         }
                     }
-                )
+                ).robots
                 cap = robot.capabilities
                 self.assertIs(
                     cap.supports_keep_out_zones, "keep_out" in expected
@@ -753,7 +759,7 @@ class AccountRobots(unittest.TestCase):
             ({"maps": 2, "pmaps": 5}, False),
         )
         for cap, expected in cases:
-            (robot,) = parse_account_robots(
+            (robot,) = read_inventory(
                 {
                     "robots": {
                         "r": {
@@ -763,7 +769,7 @@ class AccountRobots(unittest.TestCase):
                         }
                     }
                 }
-            )
+            ).robots
             self.assertIs(robot.capabilities.supports_clean_zones, expected)
 
     def test_pad_controls_use_robot_capabilities_independent_of_dock(self):
@@ -772,7 +778,7 @@ class AccountRobots(unittest.TestCase):
             (1, 0, (True, False, True, False)),
             (2, 2, (True, True, False, False)),
         ):
-            (robot,) = parse_account_robots(
+            (robot,) = read_inventory(
                 {
                     "robots": {
                         "r": {
@@ -782,7 +788,7 @@ class AccountRobots(unittest.TestCase):
                         }
                     }
                 }
-            )
+            ).robots
             cap = robot.capabilities
             self.assertEqual(
                 (
@@ -802,7 +808,7 @@ class AccountRobots(unittest.TestCase):
             ({"dPause": 2}, False),
         )
         for cap, expected in cases:
-            (robot,) = parse_account_robots(
+            (robot,) = read_inventory(
                 {
                     "robots": {
                         "r": {
@@ -812,7 +818,7 @@ class AccountRobots(unittest.TestCase):
                         }
                     }
                 }
-            )
+            ).robots
             self.assertIs(robot.capabilities.supports_dock_end_now, expected)
 
     def test_aws_firmware_check_preserves_account_eligibility(self):
@@ -828,7 +834,7 @@ class AccountRobots(unittest.TestCase):
             ("i710020", "unrecognized", None),
         ):
             with self.subTest(sku=sku, version=version):
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {
                         "robots": {
                             "unit": {
@@ -838,7 +844,7 @@ class AccountRobots(unittest.TestCase):
                             }
                         }
                     }
-                )
+                ).robots
                 self.assertIs(
                     robot.capabilities.aws_compatible_firmware, expected
                 )
@@ -854,7 +860,7 @@ class AccountRobots(unittest.TestCase):
             ("1.0.0", {"multiPass": 3}, True),
         )
         for version, cap, expected in cases:
-            (robot,) = parse_account_robots(
+            (robot,) = read_inventory(
                 {
                     "robots": {
                         "unit": {
@@ -865,7 +871,7 @@ class AccountRobots(unittest.TestCase):
                         }
                     }
                 }
-            )
+            ).robots
             self.assertIs(
                 robot.capabilities.supports_automatic_passes, expected
             )

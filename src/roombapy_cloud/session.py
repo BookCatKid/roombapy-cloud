@@ -375,8 +375,8 @@ class AccountSession:
                 current is None
                 or (
                     not account
-                    and current.supports_named_shadows
-                    != robot.supports_named_shadows
+                    and current.capabilities.supports_named_shadows
+                    != robot.capabilities.supports_named_shadows
                 )
             ):
                 ended.set_result(None)

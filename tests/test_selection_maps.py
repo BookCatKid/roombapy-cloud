@@ -13,7 +13,7 @@ from roombapy_cloud import (
 from roombapy_cloud.account import (
     AccountRobot,
     CapabilityFields,
-    parse_account_robots,
+    read_inventory,
 )
 from roombapy_cloud.commands import AreaType, PreparedCleaning
 from roombapy_cloud.maps import (
@@ -34,7 +34,7 @@ _BASE_POLICY = AreaPolicy(
 
 
 def account_robot(**cap: Unpack[CapabilityFields]) -> AccountRobot:
-    (robot,) = parse_account_robots(
+    (robot,) = read_inventory(
         {
             "robots": {
                 "unit": {
@@ -44,7 +44,7 @@ def account_robot(**cap: Unpack[CapabilityFields]) -> AccountRobot:
                 }
             }
         }
-    )
+    ).robots
     return robot
 
 

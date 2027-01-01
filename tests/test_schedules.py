@@ -5,7 +5,7 @@ from calendar import Day
 from datetime import time
 from typing import TYPE_CHECKING
 
-from roombapy_cloud import ScheduleType
+from roombapy_cloud import CommandName, ScheduleType
 from roombapy_cloud.shadows import (
     parse_schedule,
     parse_settings,
@@ -57,7 +57,7 @@ class Schedules(unittest.TestCase):
         self.assertEqual(entries[-1].days, {Day.SATURDAY})
         self.assertEqual(entries[-1].local_time, time(23, 59))
         self.assertEqual(
-            [e.command for e in entries],
+            [e.command.name for e in entries],
             ["none", "clean", "quick", "start", "clean", "quick", "start"],
         )
         self.assertTrue(all(e.repeats_weekly for e in entries))
@@ -103,11 +103,11 @@ class Schedules(unittest.TestCase):
         self.assertEqual(recurring.local_time, time(9, 30))
         self.assertTrue(recurring.enabled)
         self.assertTrue(recurring.repeats_weekly)
-        self.assertEqual(recurring.command, "start")
+        self.assertIs(recurring.command.name, CommandName.START)
         self.assertEqual(once.days, {Day.TUESDAY})
         self.assertFalse(once.enabled)
         self.assertFalse(once.repeats_weekly)
-        self.assertEqual(once.command, "clean")
+        self.assertIs(once.command.name, CommandName.CLEAN)
 
     def test_missing_and_empty_schedules(self):
         self.assertIsNone(

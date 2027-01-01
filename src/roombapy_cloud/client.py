@@ -19,7 +19,7 @@ from ._aws import (
     listen,
     require_payload,
 )
-from ._topics import shadow_topic, validate_prefix
+from ._topics import shadow_route, shadow_topic, validate_prefix
 from .account import AccountRobot
 from .commands import MissionCommand, PreparedCleaning
 from .exceptions import RoombaCloudConnectionError, RoombaCloudServiceError
@@ -79,14 +79,6 @@ class ShadowRejected(RoombaCloudServiceError):
         super().__init__(f"Shadow request rejected with code {code}")
 
 
-def _shadow_route(
-    robot: str | AccountRobot, name: str | None
-) -> tuple[str, str | None]:
-    if isinstance(robot, AccountRobot):
-        return robot.robot_id, name if robot.supports_named_shadows else None
-    return robot, name
-
-
 class _ShadowReader[T](Protocol):
     def __call__(self, snapshot: ShadowSnapshot, *, robot_id: str) -> T: ...
 
@@ -118,73 +110,56 @@ class ShadowClient:
         self._iot_topic_prefix: str = iot_topic_prefix
 
     async def unnamed_shadow(
-        self, thing_name: str, *, smart_maps: Iterable[SmartMap] = ()
+        self, robot: AccountRobot, *, smart_maps: Iterable[SmartMap] = ()
     ) -> UnnamedShadow:
         """Fetch state, preferences and device information in one unnamed GET."""
         return parse_unnamed_shadow(
-            await self._get(thing_name, None),
-            robot_id=thing_name,
+            await self._get(robot.robot_id, None),
+            robot_id=robot.robot_id,
+            sku=robot.sku,
             smart_maps=smart_maps,
         )
 
-    async def identity(self, thing_name: str) -> RobotIdentity:
+    async def _read[T](
+        self, robot: AccountRobot, shadow: str | None, read: _ShadowReader[T]
+    ) -> T:
+        snapshot = await self._get(*shadow_route(robot, shadow))
+        return read(snapshot, robot_id=robot.robot_id)
+
+    async def identity(self, robot: AccountRobot) -> RobotIdentity:
         """Read the SKU and Classic category from the unnamed shadow."""
-        return parse_identity(
-            await self._get(thing_name, None), robot_id=thing_name
-        )
+        return await self._read(robot, None, parse_identity)
 
     async def services(self, robot: AccountRobot) -> RobotServices:
-        thing_name, name = _shadow_route(robot, "ro-services")
-        return parse_services(
-            await self._get(thing_name, name), robot_id=thing_name
-        )
+        return await self._read(robot, "ro-services", parse_services)
 
-    async def hardware(self, thing_name: str | AccountRobot) -> RobotHardware:
-        """Use the robot's shadow layout, or read ro-configinfo by thing name."""
-        thing_name, name = _shadow_route(thing_name, "ro-configinfo")
-        return parse_hardware(
-            await self._get(thing_name, name), robot_id=thing_name
-        )
+    async def hardware(self, robot: AccountRobot) -> RobotHardware:
+        return await self._read(robot, "ro-configinfo", parse_hardware)
 
-    async def connectivity(
-        self, thing_name: str | AccountRobot
-    ) -> RobotConnectivity:
-        """Use the robot's shadow layout, or read rw-constatus by thing name."""
-        thing_name, name = _shadow_route(thing_name, "rw-constatus")
-        return parse_connectivity(
-            await self._get(thing_name, name), robot_id=thing_name
-        )
+    async def connectivity(self, robot: AccountRobot) -> RobotConnectivity:
+        return await self._read(robot, "rw-constatus", parse_connectivity)
 
-    async def software(self, thing_name: str | AccountRobot) -> RobotSoftware:
-        """Use the robot's shadow layout, or read rw-software by thing name."""
-        thing_name, name = _shadow_route(thing_name, "rw-software")
-        return parse_software(
-            await self._get(thing_name, name), robot_id=thing_name
-        )
+    async def software(self, robot: AccountRobot) -> RobotSoftware:
+        return await self._read(robot, "rw-software", parse_software)
 
     async def last_command(self, robot: AccountRobot) -> MissionCommand | None:
         """Read the last reported request, which does not prove execution."""
-        robot_id, name = _shadow_route(robot, "rw-software")
-        snapshot = await self._get(robot_id, name)
+        snapshot = await self._get(*shadow_route(robot, "rw-software"))
         return reported_command(
             snapshot["state"]["reported"].get("lastCommand")
         )
 
-    async def current_state(
-        self, thing_name: str | AccountRobot
-    ) -> CurrentState:
-        """Use the robot's shadow layout, or read ro-currentstate by thing name."""
-        sku = thing_name.sku if isinstance(thing_name, AccountRobot) else None
-        thing_name, name = _shadow_route(thing_name, "ro-currentstate")
+    async def current_state(self, robot: AccountRobot) -> CurrentState:
+        snapshot = await self._get(*shadow_route(robot, "ro-currentstate"))
         return parse_current_state(
-            await self._get(thing_name, name), robot_id=thing_name, sku=sku
+            snapshot, robot_id=robot.robot_id, sku=robot.sku
         )
 
     async def state_and_settings(
         self, robot: AccountRobot
     ) -> tuple[CurrentState, RobotSettings]:
         """Read both reports from one snapshot on shared-shadow robots."""
-        if robot.supports_named_shadows:
+        if robot.capabilities.supports_named_shadows:
             return await self.current_state(robot), await self.settings(robot)
         snapshot = await self._get(robot.robot_id, None)
         return (
@@ -194,12 +169,9 @@ class ShadowClient:
             parse_settings(snapshot, robot_id=robot.robot_id),
         )
 
-    async def lifetime(self, thing_name: str | AccountRobot) -> RobotLifetime:
-        """Read robot totals in one shared GET or two separate named GETs.
-
-        A bare thing name selects the named layout. The two reads are not atomic.
-        """
-        robot_id, name = _shadow_route(thing_name, "ro-currentstate")
+    async def lifetime(self, robot: AccountRobot) -> RobotLifetime:
+        """Read totals in one shared GET or two non-atomic named GETs."""
+        robot_id, name = shadow_route(robot, "ro-currentstate")
         snapshot = await self._get(robot_id, name)
         statistics = (
             await self._get(robot_id, "ro-stats") if name is not None else None
@@ -210,13 +182,13 @@ class ShadowClient:
 
     async def schedule(
         self,
-        thing_name: str | AccountRobot,
+        robot: AccountRobot,
         *,
         include_hold: bool = False,
         smart_maps: Iterable[SmartMap] = (),
     ) -> RobotSchedule:
         """Read a schedule and optionally its separate settings report."""
-        robot_id, name = _shadow_route(thing_name, "rw-schedule")
+        robot_id, name = shadow_route(robot, "rw-schedule")
         schedule = parse_schedule(
             await self._get(robot_id, name),
             robot_id=robot_id,
@@ -237,7 +209,7 @@ class ShadowClient:
         require_clock: bool = False,
     ) -> tuple[tuple[ScheduleEntry, ...] | None, CurrentState | None]:
         """Read active entries and the clock once per required shadow."""
-        if robot.supports_named_shadows:
+        if robot.capabilities.supports_named_shadows:
             schedule = await self.schedule(robot, smart_maps=smart_maps)
             if schedule.entries is None or any(
                 entry.enabled for entry in schedule.entries
@@ -346,10 +318,8 @@ class ShadowClient:
     async def write_schedule(
         self, robot: AccountRobot, change: ScheduleFields, version: int
     ) -> None:
-        thing_name, name = _shadow_route(robot, "rw-schedule")
         _ = await self._request(
-            thing_name,
-            name,
+            *shadow_route(robot, "rw-schedule"),
             {"version": version, "state": {"desired": change}},
         )
 
@@ -362,8 +332,7 @@ class ShadowClient:
         daily = not multiple
         if daily and not allow_daily:
             raise ValueError("Schedule links require a multi-entry schedule")
-        thing_name, name = _shadow_route(robot, "rw-schedule")
-        snapshot = await self._get(thing_name, name)
+        snapshot = await self._get(*shadow_route(robot, "rw-schedule"))
         reported = snapshot["state"]["reported"]
         key: Literal["cleanSchedule", "cleanSchedule2"] = (
             "cleanSchedule" if daily else "cleanSchedule2"
@@ -375,12 +344,8 @@ class ShadowClient:
             raise ValueError("Expected the robot's reported schedule format")
         return snapshot
 
-    async def settings(self, thing_name: str | AccountRobot) -> RobotSettings:
-        """Use the robot's shadow layout, or read rw-settings by thing name."""
-        thing_name, name = _shadow_route(thing_name, "rw-settings")
-        return parse_settings(
-            await self._get(thing_name, name), robot_id=thing_name
-        )
+    async def settings(self, robot: AccountRobot) -> RobotSettings:
+        return await self._read(robot, "rw-settings", parse_settings)
 
     async def watch_current_state(
         self,
@@ -389,7 +354,7 @@ class ShadowClient:
         resuming: bool = False,
     ) -> AsyncGenerator[CurrentState]:
         """Watch reported state with snapshot and recovery provenance."""
-        robot_id, name = _shadow_route(robot, "ro-currentstate")
+        robot_id, name = shadow_route(robot, "ro-currentstate")
         async with aclosing(self._reports(robot_id, (name,))) as reports:
             async for snapshots, source in reports:
                 if resuming and source is StateSource.SNAPSHOT:
@@ -431,7 +396,7 @@ class ShadowClient:
         load_maps: Callable[[], Awaitable[Iterable[SmartMap]]] | None = None,
     ) -> AsyncGenerator[RobotSoftware]:
         """Reuse the reported command across unrelated shadow patches."""
-        robot_id, name = _shadow_route(robot, "rw-software")
+        robot_id, name = shadow_route(robot, "rw-software")
         previous = None
         command = None
         async with aclosing(self._reports(robot_id, (name,))) as reports:
@@ -470,7 +435,7 @@ class ShadowClient:
         load_maps: Callable[[], Awaitable[Iterable[SmartMap]]] | None = None,
     ) -> AsyncGenerator[RobotSchedule]:
         """Watch the schedule and optionally changes to the reported hold."""
-        robot_id, name = _shadow_route(robot, "rw-schedule")
+        robot_id, name = shadow_route(robot, "rw-schedule")
         names = (
             (name, "rw-settings")
             if include_hold and name is not None
@@ -505,7 +470,7 @@ class ShadowClient:
         """Wait for both initial reports on robots with separate statistics."""
         names = (
             ("ro-currentstate", "ro-stats")
-            if robot.supports_named_shadows
+            if robot.capabilities.supports_named_shadows
             else (None,)
         )
         async with aclosing(self._reports(robot.robot_id, names)) as reports:
@@ -519,7 +484,7 @@ class ShadowClient:
     async def _watch[T](
         self, robot: AccountRobot, shadow: str | None, read: _ShadowReader[T]
     ) -> AsyncGenerator[T]:
-        robot_id, name = _shadow_route(robot, shadow)
+        robot_id, name = shadow_route(robot, shadow)
         stream = self._reports(robot_id, (name,))
         async with aclosing(stream) as reports:
             async for snapshots, _ in reports:

@@ -1359,9 +1359,9 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             (mission,) = await self.client.mission_history(self.first)
         (entry,) = present(schedule.entries)
         self.assertEqual(entry.local_time, time(18))
-        self.assertIsNone(entry.command_details.timestamp)
-        self.assertIsNone(entry.command_details.initiator)
-        for command in (entry.command_details, last, present(mission.command)):
+        self.assertIsNone(entry.command.timestamp)
+        self.assertIsNone(entry.command.initiator)
+        for command in (entry.command, last, present(mission.command)):
             self.assertEqual(command.favorite_id, "weekend")
             self.assertEqual(
                 [area.area_id for area in present(command.targets)],
@@ -3259,7 +3259,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 start.starts_at.isoformat(), "2026-01-05T08:15:00-05:00"
             )
-            (room,) = present(start.entry.command_details.targets)
+            (room,) = present(start.entry.command.targets)
             self.assertEqual(room.name, "Kitchen")
             self.assertCountEqual(
                 self.shadow_reads, self.shadow_reports.keys()
@@ -3522,7 +3522,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
         self.assertNotIn("/v1/downstairs/pmaps", self.paths)
-        (target,) = present(starts[1].entry.command_details.targets)
+        (target,) = present(starts[1].entry.command.targets)
         self.assertIs(target.kind, AreaType.ROOM)
         self.assertIsNone(target.name)
         self.assertEqual(
@@ -4064,11 +4064,11 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         self.reported = {"cleanSchedule2": [row]}
         schedule = await self.client.schedule(self.first, smart_maps=maps)
         (entry,) = present(schedule.entries_for_favorite(favorite))
-        self.assertEqual(entry.command_details.tag_ids, frozenset({"3"}))
+        self.assertEqual(entry.command.tag_ids, frozenset({"3"}))
         self.assertEqual(
             [
                 (area.kind, area.name)
-                for area in present(entry.command_details.targets)
+                for area in present(entry.command.targets)
             ],
             [(AreaType.ZONE, "Table"), (AreaType.ROOM, "Kitchen")],
         )
@@ -4535,7 +4535,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             self.reported = {"cleanSchedule2": [mapped, other]}
             schedule = await self.client.schedule(self.first)
             selected, _ = present(schedule.entries)
-            rooms = present(selected.command_details.targets)
+            rooms = present(selected.command.targets)
             self.assertIs(rooms[0].kind, AreaType.ROOM)
             self.reported = {"cleanSchedule2": [other, mapped]}
             self.version = 2
@@ -4600,7 +4600,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             entry, saved = present(schedule.entries)
             (favorite,) = parse_favorites([{"favorite_id": "weekend"}])
             self.assertEqual(schedule.entries_for_favorite(favorite), (saved,))
-            room, zone = present(saved.command_details.targets)
+            room, zone = present(saved.command.targets)
             self.assertIs(room.kind, AreaType.ROOM)
             self.assertIsNone(room.parameters)
             self.assertIs(zone.kind, AreaType.ZONE)
@@ -5549,7 +5549,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         async with asyncio.timeout(8):
             (robot,) = await self.client.robots(refresh=True)
             (entry,) = present((await self.client.schedule(robot)).entries)
-            scheduled = present(entry.command_details.parameters)
+            scheduled = present(entry.command.parameters)
             self.assertIs(scheduled.suction_level, SuctionLevel.HIGH)
             self.assertIs(scheduled.pad_plate_wetness, PadWetness.MODERATE)
             self.assertIsNone(scheduled.reusable_pad_wetness)
@@ -5621,7 +5621,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         ):
             initial = await anext(updates)
             (entry,) = present(initial.active_entries())
-            (room,) = present(entry.command_details.targets)
+            (room,) = present(entry.command.targets)
             self.assertEqual(room.name, "Kitchen")
             await self.publish_shadow_update(
                 {"desired": {"schedHold": True}}, 2, base=settings
@@ -5706,7 +5706,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
     ) -> None:
         def names(schedule: RobotSchedule) -> list[str | None]:
             (entry,) = present(schedule.entries)
-            return [area.name for area in entry.command_details.targets or ()]
+            return [area.name for area in entry.command.targets or ()]
 
         command: dict[str, object] = {
             "command": "start",
@@ -5750,7 +5750,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
                 self.client.watch_schedule(self.first, resolve_names=True)
             ) as stream:
                 (entry,) = present((await anext(stream)).entries)
-                self.assertIsNone(entry.command_details.targets)
+                self.assertIsNone(entry.command.targets)
                 self.assertNotIn(path, self.paths)
                 await self.publish_shadow_update(
                     {"reported": {"cleanSchedule2": [teammate]}}, 2
@@ -6133,7 +6133,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual((await anext(preferences)).name, "Downstairs")
             refreshed, _ = await self.client.robots(refresh=True)
-            self.assertTrue(refreshed.supports_named_shadows)
+            self.assertTrue(refreshed.capabilities.supports_named_shadows)
             update = await anext(states)
             self.assertIs(update.robot, refreshed)
             state = present(update.state)

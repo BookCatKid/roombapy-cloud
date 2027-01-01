@@ -16,7 +16,7 @@ from roombapy_cloud import (
     FavoriteDraft,
 )
 from roombapy_cloud._cloud import Gateway
-from roombapy_cloud.account import AccountRobot, parse_account_robots
+from roombapy_cloud.account import AccountRobot, read_inventory
 from roombapy_cloud.commands import AreaTarget, AreaType
 from roombapy_cloud.favorites import (
     FavoriteRecord,
@@ -54,7 +54,7 @@ class FavoriteWrites(unittest.IsolatedAsyncioTestCase):
             )
         )
         self.client = Gateway(http, app_id="app")
-        self.mop, self.vacuum = parse_account_robots(
+        self.mop, self.vacuum = read_inventory(
             {
                 "robots": {
                     "mop": {"sku": "m610020", "password": "dummy"},
@@ -65,7 +65,7 @@ class FavoriteWrites(unittest.IsolatedAsyncioTestCase):
                     },
                 }
             }
-        )
+        ).robots
         self.draft = FavoriteDraft.for_robot(
             self.vacuum, "Morning", color="#627791", display_order=2
         )
@@ -313,7 +313,7 @@ class FavoriteWrites(unittest.IsolatedAsyncioTestCase):
 
     async def test_reject_unusable_teams_before_create_or_replace(self):
         (saved,) = parse_favorites([{"favorite_id": "routine"}])
-        second_vacuum, unsupported = parse_account_robots(
+        second_vacuum, unsupported = read_inventory(
             {
                 "robots": {
                     "other": {"sku": "s910020", "password": "dummy"},
@@ -324,7 +324,7 @@ class FavoriteWrites(unittest.IsolatedAsyncioTestCase):
                     },
                 }
             }
-        )
+        ).robots
         for robots in (
             (self.vacuum, second_vacuum),
             (self.mop, unsupported),

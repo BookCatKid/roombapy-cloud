@@ -16,7 +16,7 @@ from awscrt.mqtt_request_response import (
 )
 
 from roombapy_cloud import ShadowRejected
-from roombapy_cloud.account import parse_account_robots
+from roombapy_cloud.account import AccountRobot, read_inventory
 from roombapy_cloud.client import ShadowClient
 from roombapy_cloud.commands import AreaType
 from roombapy_cloud.discovery import parse_robot_services
@@ -25,9 +25,22 @@ from roombapy_cloud.sku import SkuType
 from tests.assertions import present
 from tests.fixtures import MISSION_STATUS
 
-(MOP,) = parse_account_robots(
-    {"robots": {"mop": {"sku": "m610820", "password": "dummy"}}}
-)
+
+def shadow_robot(robot_id: str, sku: str, *, ns: int) -> AccountRobot:
+    (robot,) = read_inventory(
+        {
+            "robots": {
+                robot_id: {"sku": sku, "password": "dummy", "cap": {"ns": ns}}
+            }
+        }
+    ).robots
+    return robot
+
+
+MOP = shadow_robot("mop", "m610820", ns=0)
+VACUUM = shadow_robot("vacuum", "i710020", ns=1)
+SAPPHIRE = shadow_robot("robot", "j715020", ns=1)
+COMBO = shadow_robot("unit", "c710020", ns=1)
 
 
 class Transport:
@@ -76,7 +89,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
         for types in ([True], ["1"], 1):
             with self.subTest(types=types):
                 await self.assert_invalid_report(
-                    self.client.current_state("unit"),
+                    self.client.current_state(COMBO),
                     {"pmapShare": {"copy": types}},
                     TypeError,
                 )
@@ -106,12 +119,12 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
         for reported, error in cases:
             with self.subTest(reported=reported):
                 await self.assert_invalid_report(
-                    self.client.unnamed_shadow("unit"), reported, error
+                    self.client.unnamed_shadow(MOP), reported, error
                 )
 
     async def test_invalid_lid_report_is_not_treated_as_open(self):
         await self.assert_invalid_report(
-            self.client.current_state("unit"), {"lidOpen": "false"}, TypeError
+            self.client.current_state(COMBO), {"lidOpen": "false"}, TypeError
         )
 
     async def test_discovered_iot_prefix_routes_both_shadow_layouts(self):
@@ -141,7 +154,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
                 "region/iot/things/robot/shadow/name/rw-settings/get",
             ),
         ):
-            task = asyncio.create_task(read("robot"))
+            task = asyncio.create_task(read(SAPPHIRE))
             request, reply = await self.transport.requests.get()
             self.assertEqual(request.publish_topic, expected)
             self.assertEqual(
@@ -169,17 +182,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
 
     async def test_hardware_uses_configinfo_or_shared_shadow(self):
         for ns, suffix in ((1, "/name/ro-configinfo"), (0, "")):
-            (robot,) = parse_account_robots(
-                {
-                    "robots": {
-                        "unit": {
-                            "sku": "Q5-test",
-                            "password": "dummy",
-                            "cap": {"ns": ns},
-                        }
-                    }
-                }
-            )
+            robot = shadow_robot("unit", "Q5-test", ns=ns)
             task = asyncio.create_task(self.client.hardware(robot))
             request, reply = await self.transport.requests.get()
             topic = f"$aws/things/unit/shadow{suffix}/get"
@@ -213,7 +216,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("private", repr(hardware))
 
     async def test_sapphire_schedule_shadow(self):
-        task = asyncio.create_task(self.client.schedule("robot"))
+        task = asyncio.create_task(self.client.schedule(SAPPHIRE))
         request, reply = await self.transport.requests.get()
         topic = "$aws/things/robot/shadow/name/rw-schedule/get"
         self.assertEqual(request.publish_topic, topic)
@@ -232,17 +235,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
     ):
         # Sapphire cloud_manager groups lastCommand and softwareVer under 0x40.
         for ns, suffix in ((1, "/name/rw-software"), (0, "")):
-            (robot,) = parse_account_robots(
-                {
-                    "robots": {
-                        "unit": {
-                            "sku": "Q5-test",
-                            "password": "dummy",
-                            "cap": {"ns": ns},
-                        }
-                    }
-                }
-            )
+            robot = shadow_robot("unit", "Q5-test", ns=ns)
             task = asyncio.create_task(self.client.last_command(robot))
             request, reply = await self.transport.requests.get()
             topic = f"$aws/things/unit/shadow{suffix}/get"
@@ -285,17 +278,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
 
     async def test_connectivity_uses_reported_state_in_both_layouts(self):
         for ns, suffix in ((1, "/name/rw-constatus"), (0, "")):
-            (robot,) = parse_account_robots(
-                {
-                    "robots": {
-                        "unit": {
-                            "sku": "Q5-test",
-                            "password": "dummy",
-                            "cap": {"ns": ns},
-                        }
-                    }
-                }
-            )
+            robot = shadow_robot("unit", "Q5-test", ns=ns)
             task = asyncio.create_task(self.client.connectivity(robot))
             request, reply = await self.transport.requests.get()
             topic = f"$aws/things/unit/shadow{suffix}/get"
@@ -318,18 +301,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(state.timestamp, datetime.fromtimestamp(101, UTC))
 
     async def test_lifetime_joins_named_shadows_by_robot(self):
-        (robot,) = parse_account_robots(
-            {
-                "robots": {
-                    "unit": {
-                        "sku": "c710020",
-                        "password": "dummy",
-                        "cap": {"ns": 1},
-                    }
-                }
-            }
-        )
-        task = asyncio.create_task(self.client.lifetime(robot))
+        task = asyncio.create_task(self.client.lifetime(COMBO))
         for name, timestamp, reported in (
             (
                 "ro-currentstate",
@@ -379,7 +351,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(totals.dock_contact_chatter_events, 3)
 
     async def test_rejected_statistics_does_not_return_partial_lifetime(self):
-        task = asyncio.create_task(self.client.lifetime("unit"))
+        task = asyncio.create_task(self.client.lifetime(COMBO))
         request, reply = await self.transport.requests.get()
         reply.set_result(
             Response(
@@ -420,14 +392,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(totals.evacuations)
 
     async def test_shared_current_state_preserves_zero_disconnect_reason(self):
-        (robot,) = parse_account_robots(
-            {
-                "robots": {
-                    "mop": {"sku": "m610820", "password": "dummy", "cap": {}}
-                }
-            }
-        )
-        task = asyncio.create_task(self.client.current_state(robot))
+        task = asyncio.create_task(self.client.current_state(MOP))
         request, reply = await self.transport.requests.get()
         topic = "$aws/things/mop/shadow/get"
         self.assertEqual(request.publish_topic, topic)
@@ -441,7 +406,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
 
     async def test_single_shadow_robot(self):
         # Constructed from San Marino v324 buildShadowUpdate and cleantrack keys.
-        task = asyncio.create_task(self.client.unnamed_shadow("mop"))
+        task = asyncio.create_task(self.client.unnamed_shadow(MOP))
         request, reply = await self.transport.requests.get()
         topic = "$aws/things/mop/shadow/get"
         self.assertEqual(request.publish_topic, topic)
@@ -456,6 +421,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
                     "cleanMissionStatus": {
                         **MISSION_STATUS,
                         "phase": "run",
+                        "rechrgM": 5,
                         "nMssn": 14,
                     },
                     "childLock": False,
@@ -480,7 +446,9 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
         self.assertIs(shadow.connectivity.connected, True)
         self.assertEqual(shadow.software.version, "installed")
         self.assertEqual(shadow.current_state.battery_percent, 72)
-        self.assertEqual(present(shadow.current_state.mission).number, 14)
+        mission = present(shadow.current_state.mission)
+        self.assertEqual(mission.number, 14)
+        self.assertEqual(mission.minutes_until_recharged, 0)
         self.assertIsNone(shadow.current_state.bin_full)
         self.assertIs(shadow.settings.child_lock, False)
         self.assertEqual(
@@ -490,7 +458,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
 
     async def test_unnamed_identity_and_named_software(self):
         # Sapphire cloud_manager assigns sku to group 2 and softwareVer to 0x40.
-        task = asyncio.create_task(self.client.identity("robot"))
+        task = asyncio.create_task(self.client.identity(SAPPHIRE))
         request, reply = await self.transport.requests.get()
         topic = "$aws/things/robot/shadow/get"
         self.assertEqual(request.publish_topic, topic)
@@ -505,7 +473,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(identity.sku, "R960020")
         self.assertIs(identity.sku_type, SkuType.LAREDO)
 
-        task = asyncio.create_task(self.client.software("robot"))
+        task = asyncio.create_task(self.client.software(SAPPHIRE))
         request, reply = await self.transport.requests.get()
         topic = "$aws/things/robot/shadow/name/rw-software/get"
         self.assertEqual(request.publish_topic, topic)
@@ -521,9 +489,11 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(software.timestamp, identity.timestamp)
 
     async def test_concurrent_gets_and_out_of_order_responses(self):
-        state = asyncio.create_task(self.client.current_state("vacuum"))
+        state = asyncio.create_task(self.client.current_state(VACUUM))
         request, first = await self.transport.requests.get()
-        settings = asyncio.create_task(self.client.settings("mop"))
+        settings = asyncio.create_task(
+            self.client.settings(shadow_robot("mop", "m610820", ns=1))
+        )
         other, second = await self.transport.requests.get()
         topic = "$aws/things/vacuum/shadow/name/ro-currentstate/get"
         other_topic = "$aws/things/mop/shadow/name/rw-settings/get"
@@ -569,7 +539,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(snapshot.battery_percent, 0)
 
     async def test_mismatched_robot_cannot_supply_state(self):
-        task = asyncio.create_task(self.client.current_state("vacuum"))
+        task = asyncio.create_task(self.client.current_state(VACUUM))
         _, reply = await self.transport.requests.get()
         reply.set_result(
             Response(
@@ -581,7 +551,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
             await task
 
     async def test_rejection_omits_service_message(self):
-        task = asyncio.create_task(self.client.current_state("vacuum"))
+        task = asyncio.create_task(self.client.current_state(VACUUM))
         request, reply = await self.transport.requests.get()
         reply.set_result(
             Response(
@@ -595,7 +565,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("private detail", str(caught.exception))
 
     async def test_cancelled_wait_allows_late_transport_completion(self):
-        task = asyncio.create_task(self.client.settings("vacuum"))
+        task = asyncio.create_task(self.client.settings(VACUUM))
         _, reply = await self.transport.requests.get()
         self.assertTrue(task.cancel())
         with self.assertRaises(asyncio.CancelledError):
@@ -603,7 +573,7 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
         reply.set_exception(TimeoutError())
 
     async def test_transport_failure_propagates(self):
-        task = asyncio.create_task(self.client.settings("vacuum"))
+        task = asyncio.create_task(self.client.settings(VACUUM))
         _, reply = await self.transport.requests.get()
         reply.set_exception(ConnectionError("disconnected"))
         with self.assertRaises(ConnectionError):
@@ -612,7 +582,9 @@ class ShadowReads(unittest.IsolatedAsyncioTestCase):
     async def test_thing_name_cannot_redirect_subscription(self):
         for name in ("", "+", "bad/name", "#"):
             with self.assertRaises(ValueError):
-                await self.client.current_state(name)
+                await self.client.current_state(
+                    shadow_robot(name, "i710020", ns=1)
+                )
         self.assertTrue(self.transport.requests.empty())
 
 
@@ -622,7 +594,7 @@ class ShadowShutdown(unittest.TestCase):
         client = ShadowClient(transport)
 
         async def cancel_request():
-            task = asyncio.create_task(client.settings("vacuum"))
+            task = asyncio.create_task(client.settings(VACUUM))
             _, reply = await transport.requests.get()
             self.assertTrue(task.cancel())
             with self.assertRaises(asyncio.CancelledError):

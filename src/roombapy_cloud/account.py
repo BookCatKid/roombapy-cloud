@@ -253,14 +253,6 @@ class AccountRobot:
         return other.can_lead_team(self) if forward is False else forward
 
     @property
-    def supports_named_shadows(self) -> bool:
-        return self.capabilities.supports_named_shadows
-
-    @property
-    def schedule_type(self) -> ScheduleType | int | None:
-        return self.capabilities.schedule_type
-
-    @property
     def supports_vacuuming(self) -> bool:
         """Whether Classic identifies this SKU as vacuum-capable."""
         return self.sku_type in {
@@ -741,8 +733,3 @@ def read_inventory(response: LoginPayload) -> AccountInventory:
             )
         )
     return AccountInventory(tuple(robots), tuple(omissions))
-
-
-def parse_account_robots(response: LoginPayload) -> list[AccountRobot]:
-    """Read Classic sync candidates ordered by robot ID."""
-    return list(read_inventory(response).robots)

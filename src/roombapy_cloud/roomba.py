@@ -620,7 +620,7 @@ class RoombaCloudClient(Gateway):
     async def identity(self, robot: AccountRobot) -> RobotIdentity:
         """Read the robot's reported SKUs and capabilities."""
         shadows, robot = await self._shadows(robot)
-        return await shadows.identity(robot.robot_id)
+        return await shadows.identity(robot)
 
     async def hardware(self, robot: AccountRobot) -> RobotHardware:
         shadows, robot = await self._shadows(robot)

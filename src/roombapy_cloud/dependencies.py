@@ -68,7 +68,7 @@ class CleaningDependencies:
         direct = tuple(
             entry
             for entry in self.entries
-            if linked(entry.command_details, entry.robot_id)
+            if linked(entry.command, entry.robot_id)
         )
         teams = tuple(
             team

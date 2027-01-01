@@ -8,7 +8,7 @@ from typing import NotRequired, TypedDict, cast
 from zipfile import ZipFile
 
 from roombapy_cloud import ChargingLightPattern
-from roombapy_cloud.account import parse_account_robots
+from roombapy_cloud.account import read_inventory
 from roombapy_cloud.controls import ControlClient
 from roombapy_cloud.profiles import product_profile_for_sku
 from roombapy_cloud.shadows import (
@@ -89,14 +89,14 @@ class ProductProfiles(unittest.TestCase):
         self.assertIsNone(product_profile_for_sku(""))
 
     def test_missing_profile_and_missing_setting_are_distinct(self):
-        first, second = parse_account_robots(
+        first, second = read_inventory(
             {
                 "robots": {
                     "a": {"sku": "T721820", "password": "dummy"},
                     "b": {"sku": "i410020", "password": "dummy"},
                 }
             }
-        )
+        ).robots
         self.assertIsNone(first.charging_light_options)
         self.assertEqual(second.charging_light_options, ())
         self.assertTrue(present(second.product_profile).has_child_lock_setting)
@@ -199,9 +199,9 @@ class ProfileLightControl(unittest.IsolatedAsyncioTestCase):
             ("i710020", {}),
         )
         for sku, reported in cases:
-            (robot,) = parse_account_robots(
+            (robot,) = read_inventory(
                 {"robots": {"unit": {"sku": sku, "password": "dummy"}}}
-            )
+            ).robots
             settings = parse_settings(
                 {"timestamp": 1, "state": {"reported": reported}},
                 robot_id="unit",
@@ -213,7 +213,7 @@ class ProfileLightControl(unittest.IsolatedAsyncioTestCase):
         publisher.publish.assert_not_awaited()
 
     async def test_select_light_from_account_and_confirm_with_report(self):
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {
                 "robots": {
                     "unit": {
@@ -223,7 +223,7 @@ class ProfileLightControl(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         snapshot: ShadowSnapshot = {
             "timestamp": 1,
             "state": {"reported": {"sku": "I710020", "chrgLrPtrn": 0}},

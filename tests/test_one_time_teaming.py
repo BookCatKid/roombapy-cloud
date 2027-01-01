@@ -17,7 +17,7 @@ from roombapy_cloud import (
     Favorite,
 )
 from roombapy_cloud._cloud import Gateway
-from roombapy_cloud.account import parse_account_robots
+from roombapy_cloud.account import read_inventory
 from roombapy_cloud.commands import AreaTarget, AreaType, CommandPayload
 from roombapy_cloud.controls import ControlClient
 from roombapy_cloud.discovery import parse_app_services
@@ -64,7 +64,7 @@ class OneTimeTeaming(unittest.IsolatedAsyncioTestCase):
 
     @override
     async def asyncSetUp(self) -> None:
-        mop, vacuum = parse_account_robots(
+        mop, vacuum = read_inventory(
             {
                 "robots": {
                     "mop": {
@@ -79,7 +79,7 @@ class OneTimeTeaming(unittest.IsolatedAsyncioTestCase):
                     },
                 }
             }
-        )
+        ).robots
         self.primary = Cleaning(
             robot=vacuum,
             preferences=CleaningPreferences(passes=CleaningPasses.SINGLE),
@@ -374,7 +374,7 @@ class OneTimeTeaming(unittest.IsolatedAsyncioTestCase):
             ],
             robot_id="mop",
         )
-        (mop,) = parse_account_robots(
+        (mop,) = read_inventory(
             {
                 "robots": {
                     "mop": {
@@ -384,7 +384,7 @@ class OneTimeTeaming(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         secondary = Cleaning(
             robot=mop,
             smart_map=floor,

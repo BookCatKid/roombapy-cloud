@@ -478,7 +478,7 @@ class SavedCleaningEstimates(unittest.TestCase):
                 {**self.zone, "params": {"odoaMode": 17}},
             ],
         )
-        for command in (favorite.commands[0], schedule.command_details):
+        for command in (favorite.commands[0], schedule.command):
             self.assertIs(
                 present(command.parameters).obstacle_avoidance,
                 ObstacleAvoidance.OFF,

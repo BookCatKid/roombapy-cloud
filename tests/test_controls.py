@@ -23,7 +23,7 @@ from roombapy_cloud import (
 from roombapy_cloud.account import (
     AccountRobot,
     CapabilityFields,
-    parse_account_robots,
+    read_inventory,
 )
 from roombapy_cloud.commands import (
     AreaTarget,
@@ -45,9 +45,9 @@ if TYPE_CHECKING:
 def account_robot(
     robot_id: str, *, sku: str = "i710020", **cap: Unpack[CapabilityFields]
 ) -> AccountRobot:
-    (robot,) = parse_account_robots(
+    (robot,) = read_inventory(
         {"robots": {robot_id: {"sku": sku, "password": "dummy", "cap": cap}}}
-    )
+    ).robots
     return robot
 
 
@@ -987,8 +987,8 @@ class ScheduleWrites(unittest.IsolatedAsyncioTestCase):
                     {"timestamp": 1, "state": {"reported": desired}}
                 )
                 entries = present(parsed.entries)
-                self.assertIsNone(entries[0].command_details.targets)
-                self.assertEqual(entries[1].command_details.targets, targets)
+                self.assertIsNone(entries[0].command.targets)
+                self.assertEqual(entries[1].command.targets, targets)
 
     async def test_link_preserves_target_identity_order_and_user_version(self):
         (floor,) = parse_smart_maps(

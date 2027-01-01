@@ -1610,7 +1610,7 @@ class RobotSchedule(_Snapshot):
         return tuple(
             entry
             for entry in self.entries
-            if entry.command_details.favorite_id == favorite.favorite_id
+            if entry.command.favorite_id == favorite.favorite_id
         )
 
 

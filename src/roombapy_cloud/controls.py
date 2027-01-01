@@ -14,7 +14,7 @@ from typing import Protocol, TypedDict, Unpack, cast
 import awscrt.mqtt_request_response as mqtt
 
 from ._aws import StreamTransport, require_payload, subscription
-from ._topics import shadow_topic, thing_topic, validate_prefix
+from ._topics import shadow_route, shadow_topic, thing_topic, validate_prefix
 from .account import AccountRobot
 from .commands import (
     AreaTarget,
@@ -656,9 +656,8 @@ class ControlClient:
         shadow: str,
         desired: ScheduleFields | SettingsFields[bool] | VoiceChange,
     ) -> None:
-        name = shadow if robot.supports_named_shadows else None
         topic = (
-            shadow_topic(self._iot_topic_prefix, robot.robot_id, name)
+            shadow_topic(self._iot_topic_prefix, *shadow_route(robot, shadow))
             + "/update"
         )
         payload = json.dumps({"state": {"desired": desired}}).encode()

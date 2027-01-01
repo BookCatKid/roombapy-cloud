@@ -26,7 +26,7 @@ from roombapy_cloud import (
 from roombapy_cloud.account import (
     AccountRobot,
     CapabilityFields,
-    parse_account_robots,
+    read_inventory,
 )
 from roombapy_cloud.client import ShadowClient
 from roombapy_cloud.controls import ControlClient, RobotPreferences
@@ -50,9 +50,9 @@ if TYPE_CHECKING:
 def robot(
     sku: str = "s950020", **cap: Unpack[CapabilityFields]
 ) -> AccountRobot:
-    (device,) = parse_account_robots(
+    (device,) = read_inventory(
         {"robots": {"unit": {"sku": sku, "password": "dummy", "cap": cap}}}
-    )
+    ).robots
     return device
 
 

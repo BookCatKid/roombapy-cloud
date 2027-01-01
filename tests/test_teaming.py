@@ -8,7 +8,7 @@ from datetime import UTC, datetime, time, timedelta, timezone
 from typing import override
 
 from roombapy_cloud import TeamingTime, TeamingType
-from roombapy_cloud.account import AccountRobot, parse_account_robots
+from roombapy_cloud.account import AccountRobot, read_inventory
 from roombapy_cloud.commands import AreaType
 from roombapy_cloud.missions import HistoryRecord, parse_mission_history
 from roombapy_cloud.schedules import ScheduleRow
@@ -198,7 +198,7 @@ class Teaming(unittest.TestCase):
 
 class TeamWatch(unittest.IsolatedAsyncioTestCase):
     async def test_failure_or_cancellation_releases_both_streams(self):
-        mop, vacuum = parse_account_robots(
+        mop, vacuum = read_inventory(
             {
                 "robots": {
                     "mop": {
@@ -213,7 +213,7 @@ class TeamWatch(unittest.IsolatedAsyncioTestCase):
                     },
                 }
             }
-        )
+        ).robots
         for cancel in (False, True):
             with self.subTest(cancel=cancel):
                 await self.check_shutdown(vacuum, mop, cancel)

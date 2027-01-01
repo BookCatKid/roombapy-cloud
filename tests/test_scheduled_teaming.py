@@ -24,7 +24,7 @@ from roombapy_cloud import (
     ShadowRejected,
 )
 from roombapy_cloud._cloud import Gateway
-from roombapy_cloud.account import AccountRobot, parse_account_robots
+from roombapy_cloud.account import AccountRobot, read_inventory
 from roombapy_cloud.client import ShadowClient
 from roombapy_cloud.shadows import ShadowSnapshot, ShadowState, parse_schedule
 from roombapy_cloud.teaming import TeamAction
@@ -64,7 +64,7 @@ class ScheduledTeams(unittest.IsolatedAsyncioTestCase):
 
     @override
     async def asyncSetUp(self) -> None:
-        self.robot, self.mop = parse_account_robots(
+        self.robot, self.mop = read_inventory(
             {
                 "robots": {
                     "a": {
@@ -84,7 +84,7 @@ class ScheduledTeams(unittest.IsolatedAsyncioTestCase):
                     },
                 }
             }
-        )
+        ).robots
         self.cleaning = ScheduledCleaning(
             days=frozenset({Day.SUNDAY, Day.WEDNESDAY}),
             local_time=time(0, 5),
@@ -156,7 +156,7 @@ class ScheduledTeams(unittest.IsolatedAsyncioTestCase):
         request.validate()
         topic = request.publish_topic
         expected = "$aws/things/a/shadow"
-        if self.robot.supports_named_shadows:
+        if self.robot.capabilities.supports_named_shadows:
             expected += "/name/rw-schedule"
         self.assertEqual(topic.rsplit("/", 1)[0], expected)
         self.calls.append(topic.rsplit("/", 1)[1])
@@ -247,7 +247,7 @@ class ScheduledTeams(unittest.IsolatedAsyncioTestCase):
     async def test_once_with_disabled_neighbor_and_object_commands(self):
         self.previous["enabled"] = False
         self.previous["start"]["hour"] = 23
-        (self.robot,) = parse_account_robots(
+        (self.robot,) = read_inventory(
             {
                 "robots": {
                     "a": {
@@ -262,7 +262,7 @@ class ScheduledTeams(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         self.cleaning = replace(
             self.cleaning, days=frozenset({Day.SUNDAY}), repeats_weekly=False
         )

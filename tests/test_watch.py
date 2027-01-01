@@ -30,7 +30,7 @@ from roombapy_cloud import (
     RoombaCloudAuthError,
 )
 from roombapy_cloud._cloud import Gateway
-from roombapy_cloud.account import parse_account_robots
+from roombapy_cloud.account import read_inventory
 from roombapy_cloud.client import ShadowClient
 from roombapy_cloud.controls import ControlClient
 from roombapy_cloud.discovery import parse_app_services
@@ -407,7 +407,7 @@ class WatchCurrentState(unittest.IsolatedAsyncioTestCase):
 
     @override
     async def asyncSetUp(self) -> None:
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {
                 "robots": {
                     "vacuum": {
@@ -417,7 +417,7 @@ class WatchCurrentState(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         self.broker = Broker()
         self.watcher = await self.enterAsyncContext(
             aclosing(ShadowClient(self.broker).watch_current_state(robot))
@@ -873,13 +873,13 @@ class WatchCurrentState(unittest.IsolatedAsyncioTestCase):
 
 class ClassicSubscription(unittest.IsolatedAsyncioTestCase):
     async def test_combined_layout_and_custom_prefix(self):
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {
                 "robots": {
                     "mop": {"sku": "m610820", "password": "dummy", "cap": {}}
                 }
             }
-        )
+        ).robots
         broker = Broker()
         client = ShadowClient(broker, iot_topic_prefix="region/iot")
         topic = "region/iot/things/mop/shadow"
@@ -926,7 +926,7 @@ class WatchRobotShadows(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.broker = Broker()
         self.client = ShadowClient(self.broker, iot_topic_prefix="region/iot")
-        self.named, self.shared = parse_account_robots(
+        self.named, self.shared = read_inventory(
             {
                 "robots": {
                     "combo": {
@@ -937,7 +937,7 @@ class WatchRobotShadows(unittest.IsolatedAsyncioTestCase):
                     "mop": {"sku": "m610820", "password": "dummy", "cap": {}},
                 }
             }
-        )
+        ).robots
 
     async def start_watch[T](
         self, watcher: AsyncGenerator[T, None], topic: str
@@ -1149,11 +1149,11 @@ class WatchRobotShadows(unittest.IsolatedAsyncioTestCase):
 
         await self.broker.snapshot(1, topic=topic, reported=entries("rid"))
         (room_entry,) = present((await first).entries)
-        (room,) = present(room_entry.command_details.targets)
+        (room,) = present(room_entry.command.targets)
         self.assertEqual(room.name, "Hall")
         self.broker.update(2, entries("zid"))
         (zone_entry,) = present((await anext(schedule)).entries)
-        (zone,) = present(zone_entry.command_details.targets)
+        (zone,) = present(zone_entry.command.targets)
         self.assertEqual(zone.name, "Desk")
 
     async def test_schedule_replaces_entries_and_distinguishes_missing(
@@ -1184,9 +1184,7 @@ class WatchRobotShadows(unittest.IsolatedAsyncioTestCase):
         )
         (entry,) = present((await first).entries)
         self.assertTrue(entry.enabled)
-        self.assertIs(
-            present(entry.command_details.parameters).two_pass, False
-        )
+        self.assertIs(present(entry.command.parameters).two_pass, False)
         self.broker.update(8, {"cleanSchedule2": []}, desired=True)
         self.broker.update(9, {"cleanSchedule2": []})
         pending = await anext(schedule)
@@ -1496,7 +1494,7 @@ class TimelineRequests(unittest.IsolatedAsyncioTestCase):
         self.broker = Broker()
         self.requests = asyncio.Queue()
         self.client = ControlClient(self, robot_topic_prefix="region/robot")
-        (self.robot,) = parse_account_robots(
+        (self.robot,) = read_inventory(
             {
                 "robots": {
                     "unit": {
@@ -1506,7 +1504,7 @@ class TimelineRequests(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         self.base = "region/robot/things/unit/mission/timeline"
 
     async def publish(
@@ -1733,7 +1731,7 @@ class TimelineRequests(unittest.IsolatedAsyncioTestCase):
     async def test_capability_required_before_publishing(self):
         cases: tuple[CapabilityFields, ...] = ({}, {"tLine": 1}, {"tLine": 0})
         for cap in cases:
-            (robot,) = parse_account_robots(
+            (robot,) = read_inventory(
                 {
                     "robots": {
                         "unit": {
@@ -1743,7 +1741,7 @@ class TimelineRequests(unittest.IsolatedAsyncioTestCase):
                         }
                     }
                 }
-            )
+            ).robots
             with self.assertRaises(ValueError):
                 await self.client.mission_timeline(
                     robot, reports=self.broker, timeout=1

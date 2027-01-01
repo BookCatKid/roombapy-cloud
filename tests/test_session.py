@@ -22,7 +22,7 @@ from roombapy_cloud import (
     TeamingType,
 )
 from roombapy_cloud._cloud import Gateway
-from roombapy_cloud.account import parse_account_robots
+from roombapy_cloud.account import read_inventory
 from roombapy_cloud.discovery import parse_app_services
 from roombapy_cloud.favorites import parse_favorites
 from roombapy_cloud.households import parse_households
@@ -469,7 +469,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                     "enable": enabled,
                 },
             )
-        (unknown,) = parse_account_robots(
+        (unknown,) = read_inventory(
             {
                 "robots": {
                     "absent": {
@@ -479,7 +479,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                     }
                 }
             }
-        )
+        ).robots
         for first, second in ((vac, unknown), (unknown, mop)):
             with self.assertRaisesRegex(ValueError, "absent"):
                 await client.set_recurring_teaming_enabled(
@@ -957,9 +957,9 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await client.create_favorite(draft), "routine")
         (existing,) = await client.favorites()
         await client.replace_favorite(existing, draft)
-        (other,) = parse_account_robots(
+        (other,) = read_inventory(
             {"robots": {"outside": {"sku": "i710020", "password": "dummy"}}}
-        )
+        ).robots
         foreign = FavoriteDraft(
             name="Evening",
             color="#123456",

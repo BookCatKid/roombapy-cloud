@@ -13,7 +13,7 @@ from roombapy_cloud import (
     SurveyQuestionKind,
 )
 from roombapy_cloud._cloud import Gateway
-from roombapy_cloud.account import parse_account_robots
+from roombapy_cloud.account import read_inventory
 from roombapy_cloud.notifications import (
     NotificationEvent,
     NotificationFlag,
@@ -199,9 +199,9 @@ class Surveys(unittest.IsolatedAsyncioTestCase):
         first, second = notification.surveys
         self.assertEqual(second.survey_id, "second")
         self.assertIn("first/one", repr(first))
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
-        )
+        ).robots
 
         def respond(request: httpx.Request) -> httpx.Response:
             self.assertEqual(request.method, "GET")
@@ -332,9 +332,9 @@ class Surveys(unittest.IsolatedAsyncioTestCase):
                 200, json={"survey_id": "one", "questions": [question_data]}
             )
 
-        (robot,) = parse_account_robots(
+        (robot,) = read_inventory(
             {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
-        )
+        ).robots
         async with httpx.AsyncClient(
             base_url="https://gateway.example",
             transport=httpx.MockTransport(respond),

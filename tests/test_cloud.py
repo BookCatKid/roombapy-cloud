@@ -13,7 +13,7 @@ from roombapy_cloud import (
     join_mission_details,
 )
 from roombapy_cloud._cloud import Gateway, history_limit
-from roombapy_cloud.account import parse_account_robots
+from roombapy_cloud.account import read_inventory
 from roombapy_cloud.docks import parse_dock_history
 from roombapy_cloud.faults import FaultReason
 from roombapy_cloud.maintenance import (
@@ -33,7 +33,7 @@ from roombapy_cloud.registration import (
 from tests.assertions import present
 from tests.fixtures import MISSION
 
-MOP, VACUUM = parse_account_robots(
+MOP, VACUUM = read_inventory(
     {
         "robots": {
             "mop": {"sku": "m610820", "password": "dummy", "cap": {}},
@@ -44,7 +44,7 @@ MOP, VACUUM = parse_account_robots(
             },
         }
     }
-)
+).robots
 
 
 class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
@@ -181,9 +181,9 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         self.assertIs(second.outcome, MissionOutcome.RETURN_HOME_END)
 
     async def test_history_fault_numbers_follow_the_requested_robot(self):
-        (wichita,) = parse_account_robots(
+        (wichita,) = read_inventory(
             {"robots": {"yard": {"sku": "T72-test", "password": "dummy"}}}
-        )
+        ).robots
         payload: list[HistoryRecord] = [
             {**MISSION, "nMssn": 1, "startTime": 3, "pauseId": 85},
             {**MISSION, "nMssn": 2, "startTime": 2, "pauseId": 252},
@@ -473,7 +473,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
     async def test_household_history_orders_attributes_limits_and_keeps_duplicates(
         self,
     ):
-        robot_a, robot_b = parse_account_robots(
+        robot_a, robot_b = read_inventory(
             {
                 "robots": {
                     "vacuum-a": {
@@ -488,7 +488,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                     },
                 }
             }
-        )
+        ).robots
         requests: list[tuple[str, str | None, str | None]] = []
 
         def respond(request: httpx.Request) -> httpx.Response:
@@ -588,14 +588,14 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
     async def test_household_history_does_not_apply_a_scoped_dock_window_to_another_robot(
         self,
     ):
-        robot_a, robot_b = parse_account_robots(
+        robot_a, robot_b = read_inventory(
             {
                 "robots": {
                     "vacuum-a": {"sku": "i710020", "password": "dummy"},
                     "vacuum-b": {"sku": "i710020", "password": "dummy"},
                 }
             }
-        )
+        ).robots
         dock_reads: list[str] = []
 
         def respond(request: httpx.Request) -> httpx.Response:
@@ -646,14 +646,14 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
     async def test_household_history_reports_failed_robot_as_partial(
         self,
     ):
-        robot_a, robot_b = parse_account_robots(
+        robot_a, robot_b = read_inventory(
             {
                 "robots": {
                     "vacuum-a": {"sku": "i710020", "password": "dummy"},
                     "vacuum-b": {"sku": "i710020", "password": "dummy"},
                 }
             }
-        )
+        ).robots
 
         def respond(request: httpx.Request) -> httpx.Response:
             if request.url.path.endswith("/vacuum-a/missionhistory"):

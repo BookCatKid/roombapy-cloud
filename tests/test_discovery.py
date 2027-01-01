@@ -11,7 +11,7 @@ from roombapy_cloud import (
     RoombaCloudServiceError,
 )
 from roombapy_cloud._cloud import Gateway
-from roombapy_cloud.account import parse_account_robots
+from roombapy_cloud.account import read_inventory
 from roombapy_cloud.discovery import (
     discover_app_services,
     discover_asset_services,
@@ -142,7 +142,7 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
                 200, json=[{**MISSION, "nMssn": 1, "startTime": 1}]
             )
 
-        mop, vacuum = parse_account_robots(
+        mop, vacuum = read_inventory(
             {
                 "robots": {
                     "mop": {
@@ -153,7 +153,7 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
                     "vacuum": {"sku": "R980020", "password": "dummy"},
                 }
             }
-        )
+        ).robots
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(respond)
         ) as http:
@@ -173,7 +173,7 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
                 },
             }
         )
-        robots = parse_account_robots(
+        robots = read_inventory(
             {
                 "robots": {
                     key: {
@@ -184,7 +184,7 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
                     for key in ("absent", "main", "public")
                 }
             }
-        )
+        ).robots
 
         def respond(request: httpx.Request) -> httpx.Response:
             self.assertEqual(
@@ -230,7 +230,7 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
         ) as http:
             client = Gateway(http, app_id="app", services=services)
             for key in ("insecure",):
-                (robot,) = parse_account_robots(
+                (robot,) = read_inventory(
                     {
                         "robots": {
                             "r": {
@@ -240,7 +240,7 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
                             }
                         }
                     }
-                )
+                ).robots
                 with self.subTest(key=key), self.assertRaises(ValueError):
                     await client.mission_history(robot)
 

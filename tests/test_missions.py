@@ -18,7 +18,7 @@ from roombapy_cloud import (
     WifiHistogram,
     match_mission_history,
 )
-from roombapy_cloud.commands import CommandPayload, CommandPolygon
+from roombapy_cloud.commands import AreaType, CommandPayload, CommandPolygon
 from roombapy_cloud.docks import DockState, parse_dock_history
 from roombapy_cloud.faults import FaultKind, FaultReason, MissionFault
 from roombapy_cloud.maps import AreaObstacleAvoidance, parse_smart_maps
@@ -1831,6 +1831,7 @@ class MissionHistory(unittest.TestCase):
         self.assertIsNone(old_visit.area_policy)
         (interval,) = present(job.intervals)
         (crossing,) = present(job.room_traversals)
+        self.assertIs(crossing.area_type, AreaType.ROOM)
         (polygon,) = present(job.target_visits)
         self.assertEqual(present(interval.travel).area_policy, policy)
         self.assertEqual(crossing.area_policy, policy)

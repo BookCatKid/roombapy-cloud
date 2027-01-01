@@ -318,6 +318,41 @@ class CommandEvent:
 
 
 @dataclass(frozen=True, slots=True)
+class PlannedArea:
+    kind: AreaType
+    area_id: str
+    name: str | None = None
+    area_policy: AreaPolicy | None = field(default=None, kw_only=True)
+
+
+@dataclass(frozen=True, slots=True)
+class PlannedPolygon:
+    polygon_id: str | None
+
+
+class PlanKind(StrEnum):
+    WHOLE_HOME = "all"
+    DIRECTED = "drc"
+    TRAINING = "train"
+
+
+@dataclass(frozen=True, slots=True)
+class PlanEvent:
+    """A reported plan before subtracting visits. Finished plans retain source order.
+
+    Only ordered plans prescribe the target sequence.
+    A plan without a revision cannot be matched to named map areas.
+    """
+
+    recorded_at: datetime | None
+    kind: PlanKind | str
+    map_id: str
+    map_version_id: str | None
+    ordered: bool
+    targets: tuple[PlannedArea | PlannedPolygon, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class PolygonTarget:
     """Polygon outlines in firmware coordinate order and the active room, if known."""
 
@@ -354,6 +389,11 @@ class RoomTraversal(_TimedEvent):
     name: str | None = None
     area_policy: AreaPolicy | None = field(default=None, kw_only=True)
     trip: MissionInterval | None = None
+
+    @property
+    def area_type(self) -> Literal[AreaType.ROOM]:
+        """Classic reports region crossings independently of the destination."""
+        return AreaType.ROOM
 
 
 def _covered_time(
@@ -464,6 +504,7 @@ class _FinishedEvents:
     room_traversals: tuple[RoomTraversal, ...] | None = None
     target_visits: tuple[TargetVisit, ...] | None = None
     command_events: tuple[CommandEvent, ...] | None = None
+    plan_events: tuple[PlanEvent, ...] | None = None
 
     @property
     def room_visits(self) -> tuple[RoomVisit, ...] | None:
@@ -690,6 +731,12 @@ class Mission(_FinishedEvents):
         for visit in self.visits or ():
             if visit.name is None:
                 yield visit.version
+        for plan in self.plan_events or ():
+            if plan.map_version_id is not None and any(
+                isinstance(t, PlannedArea) and t.name is None
+                for t in plan.targets
+            ):
+                yield MapVersion(plan.map_id, plan.map_version_id)
         for crossing in self.room_traversals or ():
             if crossing.room_id is not None and crossing.name is None:
                 yield crossing.version
@@ -879,19 +926,12 @@ class TimelineEvent:
     service: MopService | None = None
     localization: LocalizationDetails | None = None
     target: PolygonTarget | WaypointTarget | None = None
+    plan: PlanEvent | None = None
 
     @property
     def area_type(self) -> AreaType | None:
         """Room or zone being cleaned, independent of travel destinations."""
         return _AREA_TYPES.get(self.kind)
-
-
-@dataclass(frozen=True, slots=True)
-class PlannedArea:
-    kind: AreaType
-    area_id: str
-    name: str | None = None
-    area_policy: AreaPolicy | None = field(default=None, kw_only=True)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1680,6 +1720,13 @@ def _open_events(
             item = TimelineEvent(
                 kind, start, raw_kind=raw, target=_read_target(event, maps)
             )
+        elif kind is TimelineMarker.PLAN:
+            item = TimelineEvent(
+                kind,
+                start,
+                raw_kind=raw,
+                plan=_read_plan(_plan_fields(event), start, maps),
+            )
         elif kind is TimelineMarker.TRAVERSAL:
             room = _traversed_room(event, maps)
             item = (
@@ -1707,6 +1754,7 @@ class _FinishedFields(TypedDict):
     room_traversals: tuple[RoomTraversal, ...] | None
     target_visits: tuple[TargetVisit, ...] | None
     command_events: tuple[CommandEvent, ...] | None
+    plan_events: tuple[PlanEvent, ...] | None
 
 
 def _read_timeline(
@@ -1722,11 +1770,13 @@ def _read_timeline(
             room_traversals=None,
             target_visits=None,
             command_events=None,
+            plan_events=None,
         )
 
     areas: list[tuple[TimelineEventFields, datetime, datetime]] = []
     crossings: list[tuple[_Crossing, datetime, datetime]] = []
     command_events: list[CommandEvent] = []
+    plans: list[PlanEvent] = []
     target_visits: list[TargetVisit] = []
     intervals: list[MissionInterval] = []
     events: list[tuple[datetime, TimelineEventFields]] = []
@@ -1734,13 +1784,17 @@ def _read_timeline(
         kind = event["type"]
         if (
             kind not in _AREA_TYPES
-            and kind not in ("traversal", "poly", "waypoint", "cmd")
+            and kind not in ("traversal", "poly", "waypoint", "cmd", "plan")
             and kind not in IntervalKind
         ):
             continue
         if "ts" not in event:
             raise ValueError("Missing finished event start time")
-        events.append((_mission_time(event["ts"]), event))
+        start = _mission_time(event["ts"])
+        if kind == "plan":
+            plans.append(_read_plan(_plan_fields(event), start, maps))
+        else:
+            events.append((start, event))
     for start, event in sorted(events, key=lambda pair: pair[0]):
         kind = event["type"]
         if kind == "cmd":
@@ -1829,6 +1883,7 @@ def _read_timeline(
         room_traversals=tuple(traversals),
         target_visits=tuple(target_visits),
         command_events=tuple(command_events),
+        plan_events=tuple(plans),
     )
 
 
@@ -1845,33 +1900,61 @@ def _remaining_areas(
     return ()
 
 
-def _versioned_plan(
-    event: TimelineEventFields,
-) -> tuple[MapVersion, PlanFields] | None:
+def _plan_fields(event: TimelineEventFields) -> PlanFields:
     if "plan" not in event:
         raise ValueError("Missing timeline plan details")
-    plan = event["plan"]
-    if "pmapvId" not in plan:
-        return None
-    return MapVersion(plan["pmapId"], plan["pmapvId"]), plan
+    return event["plan"]
 
 
-def _plan_targets(plan: PlanFields) -> Iterator[tuple[AreaType, str]]:
+def _read_plan(
+    plan: PlanFields, start: datetime | None, maps: dict[MapVersion, SmartMap]
+) -> PlanEvent:
+    if type(plan["ordered"]) is not int:
+        raise TypeError("Invalid timeline area plan")
+    map_id = plan["pmapId"]
+    revision = plan.get("pmapvId")
+    floor = (
+        None if revision is None else maps.get(MapVersion(map_id, revision))
+    )
+    targets: list[PlannedArea | PlannedPolygon] = []
     for item in plan["upcoming"]:
+        if item["type"] == "poly":
+            targets.append(PlannedPolygon(item.get("polyid")))
+            continue
         if item["type"] == "rid":
-            yield AreaType.ROOM, item["rid"]
-        elif item["type"] == "zid":
-            yield AreaType.ZONE, item["zid"]
+            kind, key = AreaType.ROOM, item["rid"]
+        else:
+            kind, key = AreaType.ZONE, item["zid"]
+        targets.append(
+            PlannedArea(kind, key, **area_details(floor, kind, key))
+        )
+    code = plan["type"]
+    return PlanEvent(
+        start,
+        PlanKind(code) if code in PlanKind else code,
+        map_id,
+        revision,
+        plan["ordered"] != 0,
+        tuple(targets),
+    )
 
 
 def _area_plan(
     report: TimelineReport,
     robot_id: str,
     command: MissionCommand | None,
-    maps: dict[MapVersion, SmartMap],
+    current: tuple[TimelineEvent, ...] | None,
+    finished: tuple[PlanEvent, ...] | None,
 ) -> AreaPlan | None:
-    # The provider searches current events first, then newest finished events.
-    selected = None
+    active = (event.plan for event in current or () if event.plan is not None)
+    selected = next(
+        (
+            p
+            for p in chain(active, finished or ())
+            if p.map_version_id is not None
+        ),
+        None,
+    )
     anchor = None
     anchor_map = None
     traveling = False
@@ -1881,8 +1964,6 @@ def _area_plan(
         kind = event["type"]
         if kind == "fin":
             return None
-        if kind == "plan" and selected is None:
-            selected = _versioned_plan(event)
         if anchor is not None:
             continue
         area: VisitFields | TravelFields
@@ -1899,23 +1980,16 @@ def _area_plan(
                 anchor_map = area["pmapId"]
                 traveling = event["type"] == "travel"
 
-    if selected is not None and anchor_map in (None, selected[0].map_id):
-        version, plan = selected
-        if type(plan["ordered"]) is not int:
-            raise TypeError("Invalid timeline area plan")
-        smart_map = maps.get(version)
-        targets = [
-            PlannedArea(*target, **area_details(smart_map, *target))
-            for target in _plan_targets(plan)
-        ]
+    if selected is not None and anchor_map in (None, selected.map_id):
+        targets = [t for t in selected.targets if isinstance(t, PlannedArea)]
         areas = _remaining_areas(targets, anchor, traveling)
         if areas:
             return AreaPlan(
                 source="plan",
-                map_id=version.map_id,
-                map_version_id=version.version_id,
+                map_id=selected.map_id,
+                map_version_id=selected.map_version_id,
                 user_map_version_id=None,
-                ordered=plan["ordered"] != 0,
+                ordered=selected.ordered,
                 areas=areas,
             )
 
@@ -1959,7 +2033,9 @@ def timeline_has_map_references(report: TimelineReport, robot_id: str) -> bool:
         if kind == "fin":
             finished = True
         elif kind == "plan" and selected is None:
-            selected = _versioned_plan(event)
+            plan = _plan_fields(event)
+            if "pmapvId" in plan:
+                selected = plan
         elif kind == "cmd" and "cmd" in event:
             if command_needs_area_names(event["cmd"], robot_id):
                 return True
@@ -1968,7 +2044,7 @@ def timeline_has_map_references(report: TimelineReport, robot_id: str) -> bool:
     if (
         not finished
         and selected is not None
-        and any(_plan_targets(selected[1]))
+        and any(t["type"] in ("rid", "zid") for t in selected["upcoming"])
     ):
         return True
     return any(
@@ -2019,6 +2095,7 @@ def parse_mission_timeline(
             raw_command, robot_id=robot_id, smart_maps=versions.values()
         )
     )
+    current = _open_events(report.get("event"), versions, model)
     return MissionTimeline(
         robot_id=robot_id,
         number=report["nMssn"],
@@ -2026,11 +2103,13 @@ def parse_mission_timeline(
         version=report["ver"],
         command=command,
         **finished,
-        current_events=_open_events(report.get("event"), versions, model),
+        current_events=current,
         future_events=_open_events(
             report.get("futureEvents"), versions, model
         ),
-        area_plan=_area_plan(report, robot_id, command, versions),
+        area_plan=_area_plan(
+            report, robot_id, command, current, finished["plan_events"]
+        ),
     )
 
 
@@ -2273,6 +2352,25 @@ def name_mission_areas(
             resolved_targets.append(item)
         targets = tuple(resolved_targets)
 
+    def resolve_plan(plan: PlanEvent) -> PlanEvent:
+        if plan.map_version_id is None:
+            return plan
+        version = MapVersion(plan.map_id, plan.map_version_id)
+        named: list[PlannedArea | PlannedPolygon] = []
+        for target in plan.targets:
+            if isinstance(target, PlannedArea):
+                details = lookup(
+                    version,
+                    target.kind,
+                    target.area_id,
+                    target.name,
+                    target.area_policy,
+                )
+                if details is not None:
+                    target = replace(target, **details)
+            named.append(target)
+        return replace(plan, targets=tuple(named))
+
     def resolve(command: MissionCommand) -> MissionCommand:
         if isinstance(versions, HistoricalNames):
             return versions.resolve(command, mission.robot_id)
@@ -2298,6 +2396,9 @@ def name_mission_areas(
         target_visits=targets,
         command=command,
         command_events=events,
+        plan_events=None
+        if mission.plan_events is None
+        else tuple(resolve_plan(p) for p in mission.plan_events),
     )
 
 

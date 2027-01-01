@@ -8,11 +8,16 @@ from roombapy_cloud.maps import parse_smart_maps
 from roombapy_cloud.missions import (
     AreaPlan,
     MissionTimeline,
+    PlanKind,
     PlannedArea,
+    PlannedPolygon,
     PlanTarget,
     TimelineEventFields,
+    parse_mission_history,
     parse_mission_timeline,
 )
+from tests.assertions import present
+from tests.fixtures import MISSION
 
 MAPS = parse_smart_maps(
     [
@@ -106,6 +111,50 @@ def read(
 
 
 class TimelinePlans(unittest.TestCase):
+    def test_finished_plans_preserve_targets_without_creating_visits(self):
+        # Redacted j7 plan shapes, with a firmware polygon target added.
+        directed: TimelineEventFields = {
+            "type": "plan",
+            "ts": 20,
+            "plan": {
+                "type": "drc",
+                "ordered": 1,
+                "pmapId": "floor",
+                "pmapvId": "v",
+                "upcoming": [
+                    {"type": "rid", "rid": "3"},
+                    {"type": "poly", "polyid": "3"},
+                    {"type": "zid", "zid": "3"},
+                ],
+            },
+        }
+        all_rooms: TimelineEventFields = {
+            "type": "plan",
+            "ts": 10,
+            "plan": {
+                "type": "all",
+                "ordered": 0,
+                "pmapId": "floor",
+                "upcoming": [],
+            },
+        }
+        (job,) = parse_mission_history(
+            [{**MISSION, "timeline": {"finEvents": [directed, all_rooms]}}],
+            robot_id="unit",
+            smart_maps=MAPS,
+        )
+        edited, initial = present(job.plan_events)
+        self.assertIs(edited.kind, PlanKind.DIRECTED)
+        self.assertTrue(edited.ordered)
+        self.assertEqual(present(edited.recorded_at).timestamp(), 20)
+        self.assertEqual(edited.targets, (KITCHEN, PlannedPolygon("3"), TABLE))
+        self.assertIs(initial.kind, PlanKind.WHOLE_HOME)
+        self.assertFalse(initial.ordered)
+        self.assertIsNone(initial.map_version_id)
+        self.assertEqual(initial.targets, ())
+        self.assertEqual(job.visits, ())
+        self.assertEqual(job.target_visits, ())
+
     def test_crossing_does_not_change_the_destination_or_remaining_plan(self):
         crossing: TimelineEventFields = {
             "type": "traversal",
@@ -163,7 +212,11 @@ class TimelinePlans(unittest.TestCase):
                 "upcoming": [{"type": "zid", "zid": "3"}],
             },
         }
-        self.assertEqual(read([ROOM, unversioned]).area_plan, HALL_ONLY)
+        timeline = read([ROOM, unversioned])
+        self.assertEqual(timeline.area_plan, HALL_ONLY)
+        reported = present(present(timeline.current_events)[1].plan)
+        self.assertIs(reported.kind, PlanKind.DIRECTED)
+        self.assertEqual(reported.targets, (PlannedArea(AreaType.ZONE, "3"),))
 
     def test_latest_active_plan_precedes_finished_plan(self):
         older: TimelineEventFields = {

@@ -12,6 +12,7 @@ Apply these to every change, including new features, tests and type fixes. Use j
 4. **Normalize once at the boundary.** Reuse the existing reader or model property. Routes that return the same shape share a decoder. Delete duplicate selection logic and obsolete helpers. Don't move defensive code into `_wire.py` or another wrapper.
 5. **Let broken assumptions surface.** A missing required field should fail where it is read. Never silently skip a record or replace unexpected data with `None`, zero or an empty collection. Preserve a real app-defined unavailable result when the protocol calls for one.
 6. **Test successful behavior from real evidence.** Prefer sanitized fixtures and independently derived expectations. Never invent malformed inputs or write tests that assert failure. When deleting an unsupported fallback, delete tests that exist only to preserve it.
+7. **Make every public state discoverable.** Callers should know what a method returns, which values are possible and what each means from type hints and concise docstrings alone. Give every verified state a meaningful name. Use enums or literals for fixed choices, flags for combinations and precise unions for distinct result shapes. Document units and the meaning of `None`. Keep unreported, unsupported, temporarily unavailable and unrecognized values distinct wherever the source distinguishes them. Preserve unfamiliar codes for diagnostics without guessing their meaning or widening a known state type to `str` or `int`.
 
 ## Build useful features now
 

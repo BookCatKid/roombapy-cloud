@@ -34,6 +34,18 @@ def report() -> EvacuationRecord:
 
 
 class EvacuationHistory(unittest.TestCase):
+    def test_bag_warning_and_sealing_failure_have_distinct_effects(
+        self,
+    ) -> None:
+        base: EvacuationRecord = {**report(), "dockPn": "part", "nMssn": 1}
+        history = parse_dock_history(
+            {"EvacReports": [{**base, "state": 355}, {**base, "state": 352}]}
+        )
+        warning, failure = present(history.reports)
+        self.assertIs(warning.dock_state, DockState.BAG_NEARLY_FULL)
+        self.assertIsNone(warning.mission_error)
+        self.assertIs(failure.mission_error, DockState.SEALING_PROBLEM)
+
     def test_evacuation_reports_resolve_first_dock_error_without_overriding_robot(
         self,
     ):

@@ -1027,6 +1027,21 @@ class ShadowSnapshots(unittest.TestCase):
             self.assertIs(dock.pad_wash_mode, wash)
             self.assertIsNone(dock.pad_dry_mode)
 
+    def test_evacuation_warnings_are_independent_of_action_mode(self) -> None:
+        # Classic DockStatusProvider and the matching evac_dock_status strings.
+        for code, expected, mode in (
+            (300, DockState.UNKNOWN, None),
+            (301, DockState.READY, DockMode.READY),
+            (352, DockState.SEALING_PROBLEM, DockMode.ERROR),
+            (355, DockState.BAG_NEARLY_FULL, DockMode.READY),
+        ):
+            state = parse_current_state(
+                reported_snapshot({"dock": {"state": code}})
+            )
+            dock = present(state.dock)
+            self.assertIs(dock.state, expected)
+            self.assertIs(dock.evacuation_mode, mode)
+
     def test_classic_dock_modes_preserve_completion_and_fault_details(self):
         # Constructed from the four Android DockStatusProvider branches.
         for (evacuation, refill, wash, dry), expected in (

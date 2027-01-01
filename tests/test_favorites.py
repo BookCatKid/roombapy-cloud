@@ -188,6 +188,13 @@ class FavoriteCommands(unittest.TestCase):
                 ]
             )
 
+    def test_classic_defaults_for_an_unflagged_favorite(self) -> None:
+        (favorite,) = parse_favorites([{"favorite_id": "morning"}])
+        self.assertTrue(favorite.cloud_capable)
+        self.assertFalse(favorite.is_default)
+        self.assertFalse(favorite.hidden)
+        self.assertEqual(favorite.display_order, 0)
+
     def test_empty_favorites(self):
         self.assertEqual(parse_favorites([]), [])
 

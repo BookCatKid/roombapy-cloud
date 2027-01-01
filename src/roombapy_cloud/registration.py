@@ -15,7 +15,11 @@ class SerialHistoryEntry:
 
 @dataclass(frozen=True, slots=True)
 class RobotRegistration:
-    """Cloud registration for one account robot, with history in service order."""
+    """Cloud registration and serial history in service order.
+
+    The built-as SKU and catalog labels describe the registered product.
+    Use the account robot's SKU and capabilities for feature checks.
+    """
 
     robot_id: str
     serial_number: str
@@ -25,6 +29,10 @@ class RobotRegistration:
     is_raas: bool | None
     is_smartcare: bool | None
     serial_history: tuple[SerialHistoryEntry, ...]
+    built_as_sku: str | None
+    family: str | None
+    series: str | None
+    family_variant: str | None
 
     @property
     def sku_type(self) -> SkuType:
@@ -41,6 +49,10 @@ class RegistrationRecord(TypedDict):
     SerialNumber: str
     sku: str
     serial_history: list[_Serial]
+    built_as_sku: NotRequired[str]
+    family: NotRequired[str]
+    series: NotRequired[str]
+    family_variant: NotRequired[str]
     min_utc_reg_date: NotRequired[int | None]
     is_refurbished: NotRequired[bool | None]
     is_raas: NotRequired[bool | None]
@@ -60,6 +72,10 @@ def parse_robot_registration(
         robot_id=robot_id,
         serial_number=data["SerialNumber"],
         sku=data["sku"],
+        built_as_sku=data.get("built_as_sku"),
+        family=data.get("family"),
+        series=data.get("series"),
+        family_variant=data.get("family_variant"),
         first_registered_at=(
             datetime.fromtimestamp(registered, UTC)
             if type(registered) is int

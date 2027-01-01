@@ -1557,6 +1557,12 @@ class AndroidExamples(unittest.TestCase):
         self.assertEqual(favorites[3].color, "#AE72A3")
         self.assertEqual(sum(f.is_default for f in favorites), 3)
         self.assertEqual(
+            [f.display_order for f in favorites], [0, 0, 0, 2, 0, 1]
+        )
+        self.assertTrue(
+            all(f.cloud_capable and not f.hidden for f in favorites)
+        )
+        self.assertEqual(
             [len(f.commands[0].targets or ()) for f in favorites],
             [2, 2, 6, 0, 1, 0],
         )
@@ -3462,6 +3468,8 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertTrue(record.robot_id == owner)
         self.assertTrue(record.serial_number == body["SerialNumber"])
+        self.assertIsNone(record.built_as_sku)
+        self.assertIsNone(record.family)
         self.assertEqual(record.sku, body["sku"])
         self.assertIsNone(record.first_registered_at)
         self.assertIs(record.is_refurbished, False)

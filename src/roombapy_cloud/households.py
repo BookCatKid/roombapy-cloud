@@ -3,7 +3,7 @@
 from calendar import Day
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, time
+from datetime import UTC, datetime, time
 from types import MappingProxyType
 from typing import NotRequired, TypedDict
 
@@ -21,11 +21,16 @@ from .shadows import CurrentState
 
 @dataclass(frozen=True, slots=True)
 class Household:
-    """An account household and all associated robot IDs in service order."""
+    """Household robots in service order.
+
+    robot_record_created_at maps robot IDs to the creation time of their
+    entry in this household, when reported. It does not date registration.
+    """
 
     household_id: str
     name: str
     robot_ids: tuple[str, ...]
+    robot_record_created_at: Mapping[str, datetime] = field(hash=False)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -153,6 +158,7 @@ class ScheduledSmartClean:
 
 class HouseholdAsset(TypedDict):
     robot_id: str
+    creation_timestamp: NotRequired[int]
 
 
 class HouseholdRecord(TypedDict):
@@ -212,6 +218,15 @@ def parse_households(records: list[HouseholdRecord]) -> list[Household]:
                 _identifier(row["household_id"]),
                 row["household_name"],
                 tuple(_identifier(robot["robot_id"]) for robot in robots),
+                MappingProxyType(
+                    {
+                        robot["robot_id"]: datetime.fromtimestamp(
+                            robot["creation_timestamp"], UTC
+                        )
+                        for robot in robots
+                        if "creation_timestamp" in robot
+                    }
+                ),
             )
         )
     return result
@@ -229,14 +244,24 @@ def _schedule_ids(
     return MappingProxyType(ids)
 
 
+_WEEKLY = {"ONCE": False, "WEEKLY": True}
+
+
 def _groups(
     report: HouseholdScheduleReport, household_id: str
-) -> Iterator[tuple[str, list[HouseholdScheduleAssignment]]]:
+) -> Iterator[tuple[str, list[HouseholdScheduleAssignment], bool]]:
     _identifier(household_id)
     groups = report["household_schedules"]
     for group in groups:
         assignments = group["schedules"]
-        yield _identifier(group["household_schedule_id"]), assignments
+        supported = [
+            a for a in assignments if a["options"]["frequency"] in _WEEKLY
+        ]
+        yield (
+            _identifier(group["household_schedule_id"]),
+            supported,
+            len(supported) == len(assignments),
+        )
 
 
 def _week_time(value: ScheduleStart) -> tuple[frozenset[Day], time]:
@@ -251,12 +276,10 @@ def _week_time(value: ScheduleStart) -> tuple[frozenset[Day], time]:
 def _timing(
     options: HouseholdScheduleOptions,
 ) -> tuple[frozenset[Day], time, bool]:
-    if options["frequency"] not in ("ONCE", "WEEKLY"):
-        raise ValueError("Unknown household schedule frequency")
     if type(options["enabled"]) is not bool:
         raise TypeError("Expected a boolean schedule switch")
     days, start = _week_time(options["start"])
-    return days, start, options["frequency"] == "WEEKLY"
+    return days, start, _WEEKLY[options["frequency"]]
 
 
 _DND_START = ("start_dnd", "pause", "dock")
@@ -295,7 +318,7 @@ def parse_do_not_disturb_schedules(
 ) -> list[DoNotDisturbSchedule]:
     """Read quiet periods per robot, preserving household and assignment IDs."""
     result: list[DoNotDisturbSchedule] = []
-    for group_id, assignments in _groups(report, household_id):
+    for group_id, assignments, complete in _groups(report, household_id):
         periods = [
             item
             for item in assignments
@@ -305,7 +328,7 @@ def parse_do_not_disturb_schedules(
             continue
         ids = (
             _schedule_ids(assignments)
-            if len(periods) == len(assignments)
+            if complete and len(periods) == len(assignments)
             else None
         )
         for assignment in periods:
@@ -368,13 +391,16 @@ def parse_smart_clean_schedules(
         by_id[favorite.favorite_id] = favorite
 
     result: list[SmartCleanSchedule] = []
-    for group_id, assignments in _groups(report, household_id):
+    for group_id, assignments, complete in _groups(report, household_id):
         actions = [_favorite_action(item["options"]) for item in assignments]
         if not any(actions):
             continue
-        ids = _schedule_ids(assignments)
         keys = {action[0] for action in actions if action is not None}
-        complete = None not in actions and len(keys) == 1
+        ids = (
+            _schedule_ids(assignments)
+            if complete and None not in actions and len(keys) == 1
+            else None
+        )
         for assignment, command in zip(assignments, actions, strict=True):
             if command is None:
                 continue
@@ -388,7 +414,7 @@ def parse_smart_clean_schedules(
                     household_schedule_id=group_id,
                     schedule_id=assignment["schedule_id"],
                     robot_id=options["robot_id"],
-                    schedule_ids_by_robot=ids if complete else None,
+                    schedule_ids_by_robot=ids,
                     favorite_id=key,
                     favorite=by_id.get(key),
                     name=options.get("name"),

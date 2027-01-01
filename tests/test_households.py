@@ -72,7 +72,7 @@ class HouseholdSchedules(unittest.TestCase):
 
     def test_account_preserves_multiple_memberships_and_empty_households(self):
         households: tuple[tuple[str, list[HouseholdAsset]], ...] = (
-            ("one", [{"robot_id": "mop"}]),
+            ("one", [{"robot_id": "mop", "creation_timestamp": 1704067200}]),
             ("two", [{"robot_id": "mop"}]),
             ("three", []),
         )
@@ -87,6 +87,11 @@ class HouseholdSchedules(unittest.TestCase):
         first, second, empty = parse_households(records)
         self.assertEqual(first.robot_ids, ("mop",))
         self.assertEqual(second.robot_ids, first.robot_ids)
+        self.assertEqual(
+            first.robot_record_created_at,
+            {"mop": datetime(2024, 1, 1, tzinfo=UTC)},
+        )
+        self.assertEqual(second.robot_record_created_at, {})
         self.assertNotEqual(first.household_id, second.household_id)
         self.assertEqual(empty.robot_ids, ())
         self.assertIn("robot_ids=('mop',)", repr(first))

@@ -76,6 +76,10 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                     "RobotID": "mop",
                     "SerialNumber": "current-private",
                     "sku": "m610820",
+                    "built_as_sku": "m610820",
+                    "family": "Braava",
+                    "series": "m6",
+                    "family_variant": "m6",
                     "min_utc_reg_date": 0,
                     "is_refurbished": True,
                     "is_raas": False,
@@ -99,6 +103,10 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
             record.first_registered_at, datetime(1970, 1, 1, tzinfo=UTC)
         )
         self.assertEqual(record.serial_number, "current-private")
+        self.assertEqual(record.built_as_sku, "m610820")
+        self.assertEqual(record.family, "Braava")
+        self.assertEqual(record.series, "m6")
+        self.assertEqual(record.family_variant, "m6")
         previous, original = record.serial_history
         self.assertEqual(previous.serial_number, "previous-private")
         self.assertEqual(

@@ -21,6 +21,35 @@ class ReportedTotal[T: (int, timedelta)]:
     report_count: int
 
 
+@dataclass(frozen=True, slots=True)
+class ReportedRate:
+    """Ratio of paired totals, restricted to positive denominators."""
+
+    numerator: int
+    denominator: int
+    report_count: int
+
+    @property
+    def value(self) -> float | None:
+        return self.numerator / self.denominator if self.denominator else None
+
+    @classmethod
+    def from_pairs(
+        cls, pairs: Iterable[tuple[int | None, int | None]]
+    ) -> "ReportedRate":
+        top = bottom = count = 0
+        for numerator, denominator in pairs:
+            if (
+                numerator is not None
+                and denominator is not None
+                and denominator > 0
+            ):
+                top += numerator
+                bottom += denominator
+                count += 1
+        return cls(top, bottom, count)
+
+
 def _total(values: Iterable[int | None]) -> ReportedTotal[int]:
     observed = [value for value in values if value is not None]
     return ReportedTotal(sum(observed) if observed else None, len(observed))
@@ -45,7 +74,10 @@ class MissionHistorySummary:
     All supplied reports are retained, including
     duplicates, as in mission_history(). Timelines describe finished events;
     the running counter and coverage totals do not require a timeline.
-    Summed coverage is reported work, not unique physical floor area.
+    Coverage counts repeated work. Rates include only reports with both
+    readings and a positive denominator. recharged_fraction counts missions
+    with at least one recharge among those reporting a recharge count.
+    Channel counts keep missing (None) and placeholder zero separate.
     """
 
     report_count: int
@@ -65,6 +97,10 @@ class MissionHistorySummary:
     error_time: ReportedTotal[timedelta]
     mop_service_time: ReportedTotal[timedelta]
     evacuation_time: ReportedTotal[timedelta]
+    sqft_per_cleaning_minute: ReportedRate
+    dirt_events_per_sqft: ReportedRate
+    recharged_fraction: ReportedRate
+    wifi_channel_counts: Mapping[int | None, int] = field(hash=False)
 
     @property
     def completed_count(self) -> int:
@@ -104,6 +140,20 @@ class MissionHistorySummary:
             area_sqft=_total(m.area_sqft for m in reports),
             dirt_events=_total(m.dirt_events for m in reports),
             recharges=_total(m.recharges for m in reports),
+            sqft_per_cleaning_minute=ReportedRate.from_pairs(
+                (m.area_sqft, m.cleaning_minutes) for m in reports
+            ),
+            dirt_events_per_sqft=ReportedRate.from_pairs(
+                (m.dirt_events, m.area_sqft) for m in reports
+            ),
+            recharged_fraction=ReportedRate.from_pairs(
+                (int(m.recharges > 0), 1)
+                for m in reports
+                if m.recharges is not None
+            ),
+            wifi_channel_counts=MappingProxyType(
+                Counter(m.wifi_channel for m in reports)
+            ),
             evacuations=_total(m.evacuations for m in reports),
             net_visit_time=_time_total(m.net_visit_time for m in reports),
             travel_time=_time_total(m.travel_time for m in reports),

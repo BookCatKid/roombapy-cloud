@@ -9,7 +9,7 @@ from roombapy_cloud import (
     MissionOutcome,
     summarize_missions_by_day,
 )
-from roombapy_cloud.mission_history_summary import ReportedTotal
+from roombapy_cloud.mission_history_summary import ReportedRate, ReportedTotal
 from roombapy_cloud.missions import parse_mission_history
 from tests.fixtures import MISSION
 
@@ -73,6 +73,58 @@ class MissionSummaries(unittest.TestCase):
             result.travel_time, ReportedTotal(timedelta(seconds=8), 2)
         )
         self.assertEqual(result.net_visit_time, ReportedTotal(timedelta(), 2))
+
+    def test_rates_pair_only_measurements_from_the_same_run(self) -> None:
+        # Android base reports 229 and 231, San Marino 35 and 36, and a
+        # constructed run without an area or recharge measurement.
+        reports = parse_mission_history(
+            [
+                {
+                    **MISSION,
+                    "nMssn": 229,
+                    "runM": 89,
+                    "sqft": 501,
+                    "dirt": 0,
+                    "chrgs": 1,
+                    "wifiChannel": 11,
+                },
+                {
+                    **MISSION,
+                    "nMssn": 231,
+                    "runM": 47,
+                    "sqft": 293,
+                    "dirt": 1,
+                    "chrgs": 0,
+                    "wifiChannel": 11,
+                },
+                {
+                    **MISSION,
+                    "nMssn": 35,
+                    "runM": 27,
+                    "sqft": 178,
+                    "chrgs": 0,
+                    "wifiChannel": 11,
+                },
+                {
+                    **MISSION,
+                    "nMssn": 36,
+                    "runM": 0,
+                    "sqft": 0,
+                    "chrgs": 0,
+                    "wifiChannel": 11,
+                },
+                {**MISSION, "runM": 10, "dirt": 2, "wifiChannel": 0},
+                MISSION,
+            ]
+        )
+        result = MissionHistorySummary.from_missions(reports)
+        self.assertEqual(
+            result.sqft_per_cleaning_minute, ReportedRate(972, 163, 3)
+        )
+        self.assertEqual(result.dirt_events_per_sqft, ReportedRate(1, 794, 2))
+        self.assertEqual(result.recharged_fraction.value, 0.25)
+        self.assertEqual(result.recharged_fraction.report_count, 4)
+        self.assertEqual(result.wifi_channel_counts, {11: 4, 0: 1, None: 1})
 
     def test_completion_status_keeps_reported_outcomes(self) -> None:
         # Simulator runs 191 and 34 plus Classic's inc precedence case.
@@ -152,6 +204,9 @@ class MissionSummaries(unittest.TestCase):
     def test_empty_history_is_not_a_zero_measurement(self) -> None:
         result = MissionHistorySummary.from_missions([])
         self.assertEqual(result.report_count, 0)
+        self.assertIsNone(result.sqft_per_cleaning_minute.value)
+        self.assertIsNone(result.dirt_events_per_sqft.value)
+        self.assertIsNone(result.recharged_fraction.value)
         self.assertEqual(result.completed_count, 0)
         self.assertEqual(result.cleaning_minutes, ReportedTotal(None, 0))
         self.assertEqual(result.net_visit_time, ReportedTotal(None, 0))

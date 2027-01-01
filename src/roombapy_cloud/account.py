@@ -154,12 +154,12 @@ class RobotOwnership(StrEnum):
 class AccountRobot:
     """A Classic sync candidate. Ownership is None until explicitly checked."""
 
-    robot_id: str = field(repr=False)
-    name: str | None = field(repr=False)
+    robot_id: str
+    name: str | None
     sku: str
     sku_type: SkuType
     software_version: str | None
-    deployment_id: str | None = field(repr=False)
+    deployment_id: str | None
     capabilities: RobotCapabilities
     user_cert: bool = False
     ownership: RobotOwnership | None = field(default=None, compare=False)
@@ -661,7 +661,7 @@ class RobotOmission(StrEnum):
 class LiveRouteIssue:
     """A missing discovery field that prevents a live connection."""
 
-    robot: AccountRobot = field(repr=False)
+    robot: AccountRobot
     reason: str
 
 

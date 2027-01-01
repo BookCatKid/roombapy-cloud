@@ -1,6 +1,6 @@
 """Read-only current job view from Classic state and mission timelines."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 
 from .commands import AreaType, MissionCommand, MissionParameters
@@ -19,7 +19,7 @@ class JobTargetOptions:
     """Options recorded for one target, without applying robot defaults."""
 
     kind: AreaType | str | None
-    area_id: str = field(repr=False)
+    area_id: str
     parameters: MissionParameters | None = None
 
 

@@ -172,7 +172,7 @@ class SpatialMaps(unittest.TestCase):
         self.assertTrue(changes.user_orientation_changed)
         self.assertFalse(changes.robot_orientation_changed)
         self.assertFalse(changes.resolution_changed)
-        self.assertNotIn("Private room", repr(changes))
+        self.assertIn("Private room", repr(changes))
 
     def test_map_revision_diff_distinguishes_empty_and_unknown_layers(self):
         before = self.parse(document()).floor
@@ -277,7 +277,7 @@ class SpatialMaps(unittest.TestCase):
             },
         ]
         empty = self.parse(body)
-        self.assertIn("hazards=0", repr(empty.run_layers))
+        self.assertIn("hazards=()", repr(empty.run_layers))
         self.assertEqual(empty.hazards, ())
         self.assertEqual(empty.escape_events, ())
         self.assertEqual(empty.ride_up_poses, ())
@@ -397,7 +397,7 @@ class SpatialMaps(unittest.TestCase):
             (MapPoint(-1.25, 0), MapPoint(3, 0), MapPoint(4, 2)),
         )
         self.assertEqual(frontiers[1], (MapPoint(3, 2), MapPoint(4, 2)))
-        self.assertNotIn("7.25", repr(result.coverage_points))
+        self.assertIn("7.25", repr(result.coverage_points))
         sample["point_area"] = [0.5]
         self.assertRaises(ValueError, self.parse, body)
 
@@ -422,8 +422,7 @@ class SpatialMaps(unittest.TestCase):
         self.assertIs(wood.floor_type, FloorType.WOOD_OR_PARQUET)
         first, second = wood.polygons
         self.assertEqual(tuple(map(len, first.outlines)), (4, 3))
-        self.assertEqual(repr(first), "MapPolygon(vertices=7, holes=1)")
-        self.assertIn("polygons=2", repr(wood))
+        self.assertIn("MapPolygon(outlines=", repr(wood))
         self.assertEqual(first.outlines[1][1], MapPoint(1, 2))
         self.assertEqual(second.outlines[0][0], MapPoint(6, 0))
         self.assertEqual(future.floor_type, "future_material")
@@ -477,25 +476,10 @@ class SpatialMaps(unittest.TestCase):
         self.assertEqual(floor.keep_out_zones, {})
         self.assertEqual(floor.robot_orientation_rad, 1.5)
         self.assertEqual(floor.user_orientation_rad, 0)
-        for private in (
-            "private-device",
-            "private-unit",
-            "Private room",
-            "-1.25",
-            "revision",
-        ):
-            self.assertNotIn(
-                private,
-                repr(
-                    (
-                        floor,
-                        floor.version,
-                        room,
-                        room.outlines,
-                        door,
-                    )
-                ),
-            )
+        self.assertIn("name='Private room'", repr(room))
+        self.assertIn("MapPoint(x=-1.25, y=0", repr(room))
+        self.assertIn("version_id='revision'", repr(floor.version))
+        self.assertIn("room_ids=('3', '4')", repr(door))
 
     def test_inferred_objects_link_to_their_room_and_each_observed_zone(self):
         body = document()
@@ -545,7 +529,7 @@ class SpatialMaps(unittest.TestCase):
         self.assertIsNone(related["old"])
         self.assertNotIn("old", present(result.objects))
         self.assertEqual(present(result.zones)["3"].related_objects, {})
-        self.assertNotIn("Hall", repr(sofa))
+        self.assertIn("Hall", repr(sofa))
         self.assertIsNone(self.parse(document()).objects)
 
     def test_pose_ids_are_independent_of_vertices_and_preserve_order(self):
@@ -570,7 +554,7 @@ class SpatialMaps(unittest.TestCase):
         self.assertEqual(floor.start_poses, (present(floor.dock_poses)[1],))
         self.assertEqual(floor.end_poses, ())
         self.assertIsNone(self.parse(document()).dock_poses)
-        self.assertNotIn("-0.75", repr(floor.dock_poses))
+        self.assertIn("-0.75", repr(floor.dock_poses))
 
     def test_dangling_pose_cannot_use_point_coordinates(self):
         body = document()
@@ -1057,7 +1041,7 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
             geometry.run_layers.visual_debris, geometry.visual_debris
         )
         self.assertIn("score=87", repr(detection))
-        self.assertNotIn("speck", repr(detection))
+        self.assertIn("speck", repr(detection))
 
     async def test_mapped_events_keep_identity_and_order_on_one_revision(self):
         event: EscapeFields = {"event": "start_stuck", "pose": [-8.25, 2, 0]}
@@ -1107,13 +1091,11 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stuck.pose, MapPose(MapPoint(-8.25, 2), 0))
         self.assertEqual(future.kind, "future")
         self.assertEqual(floor.ride_up_poses, (MapPose(MapPoint(0, 1), -0.5),))
-        self.assertEqual(
-            repr(first), "MapHazard(polygon=MapPolygon(vertices=3, holes=0))"
-        )
-        self.assertIn("escape_events=3", repr(floor))
+        self.assertIn("hazard_id='private-hazard'", repr(first))
+        self.assertIn("pose=MapPose(position=MapPoint(x=-8.25", repr(stuck))
         self.assertNotIn("object at 0x", repr((first, stuck.pose)))
-        self.assertNotIn("private", repr((floor, first, second)))
-        self.assertNotIn("-8.25", repr(stuck))
+        self.assertIn("private", repr((floor, first, second)))
+        self.assertIn("-8.25", repr(stuck))
         self.assertEqual(len(self.paths), 1)
 
     async def test_incomplete_hazard_fails_without_exposing_identifiers(self):
@@ -1491,9 +1473,9 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
             dict(present(rendered.wifi_legend_metadata)),
             {"colors": ["green"]},
         )
-        self.assertNotIn("stored-map", repr(result))
-        self.assertNotIn("request-only", repr(result))
-        self.assertNotIn("stored-map", repr(rendered))
+        self.assertIn("stored-map", repr(result))
+        self.assertIn("request-only", repr(result))
+        self.assertIn("stored-map", repr(rendered))
         request = self.rendered_requests[0]
         self.assertEqual(request.path, "/v1/map/stored-map/spatial/rendered")
         self.assertEqual(

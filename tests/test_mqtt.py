@@ -509,7 +509,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
                 initial.update_origin, FirmwareUpdateOrigin.LANGUAGE_PACK
             )
             self.assertIs(initial.update_user_initiated, True)
-            self.assertNotIn("LANG-private", repr(initial))
+            self.assertIn("LANG-private", repr(initial))
             await self.publish_shadow_update(
                 {"reported": {"deploymentId": None, "deploymentState": 0}}, 2
             )
@@ -826,8 +826,8 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
                 state.service_deployment_id, "reported-deployment"
             )
             self.assertEqual(state.video_channel_suffix, "private-channel")
-            self.assertNotIn("reported-deployment", repr(state))
-            self.assertNotIn("private-channel", repr(state))
+            self.assertIn("reported-deployment", repr(state))
+            self.assertIn("private-channel", repr(state))
             self.assertCountEqual(
                 self.shadow_reads, self.shadow_reports.keys()
             )
@@ -1139,7 +1139,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         status = present(state.mission)
         self.assertIsNone(status.started_at)
         self.assertEqual(status.mission_id, "saved-run")
-        self.assertNotIn("saved-run", repr(state))
+        self.assertIn("saved-run", repr(state))
         _, downstairs = history.missions
         self.assertFalse(initial.match_history(history).published)
         self.assertFalse(job.state.match_history(history).published)
@@ -1523,7 +1523,7 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(job.estimated_minutes_remaining)
         self.assertEqual(mission.mission_id, "morning-run")
         self.assertEqual(timeline.mission_id, "morning-run")
-        self.assertNotIn("morning-run", repr(timeline))
+        self.assertIn("morning-run", repr(timeline))
         for command in (mission.command, timeline.command, last):
             recorded = present(command)
             self.assertEqual(recorded.favorite_id, "morning")

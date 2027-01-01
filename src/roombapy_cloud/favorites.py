@@ -1,7 +1,7 @@
 """Account-level Classic favorites."""
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from time import time
 from typing import NotRequired, Required, Self, TypedDict
@@ -44,15 +44,15 @@ def saved_favorite_id(value: object) -> str:
 class SmartCleanData:
     """Map revisions and source mission used for a Smart Clean recommendation."""
 
-    robot_id: str = field(repr=False)
-    map_id: str = field(repr=False)
-    smart_clean_id: str = field(repr=False)
-    active_map_version_id: str = field(repr=False)
-    user_map_version_id: str = field(repr=False)
+    robot_id: str
+    map_id: str
+    smart_clean_id: str
+    active_map_version_id: str
+    user_map_version_id: str
     updated_at: datetime
     last_updated_by: str
     last_mission_number: int | None
-    last_mission_id: str | None = field(repr=False)
+    last_mission_id: str | None
     last_mission_started_at: datetime | None
 
     def matching_scores(self, scores: CleanScores) -> MapScores | None:
@@ -83,8 +83,8 @@ class SmartCleanData:
 class Favorite:
     """A saved favorite, retaining every command in service order."""
 
-    favorite_id: str = field(repr=False)
-    name: str | None = field(repr=False)
+    favorite_id: str
+    name: str | None
     commands: tuple[MissionCommand, ...]
     order: str | None
     display_order: int
@@ -93,7 +93,7 @@ class Favorite:
     cloud_capable: bool
     color: str | None = None
     smart_clean: bool = False
-    recommendation_id: str | None = field(default=None, repr=False)
+    recommendation_id: str | None = None
     has_unknown_options: bool = False
     smart_clean_data: SmartCleanData | None = None
 
@@ -131,7 +131,7 @@ class FavoriteDraft:
     AccountRobot.can_team_with before submitting to require known support.
     """
 
-    name: str = field(repr=False)
+    name: str
     color: str
     display_order: int
     cleanings: tuple[Cleaning, ...]

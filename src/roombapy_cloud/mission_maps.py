@@ -2,7 +2,7 @@
 
 from base64 import b64decode
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
 from typing import NotRequired, TypedDict
@@ -44,16 +44,14 @@ class RenderedMissionMap:
     maxHeight fields, not inferred pixel dimensions of the decoded image.
     """
 
-    map_id: str = field(repr=False)
+    map_id: str
     kind: MissionMapKind
     max_width: int
     max_height: int
-    image: bytes = field(repr=False)
+    image: bytes
     rendered_layers: tuple[str, ...]
     wifi_bad_regions: int | None = None
-    wifi_legend_metadata: Mapping[str, object] | None = field(
-        default=None, repr=False
-    )
+    wifi_legend_metadata: Mapping[str, object] | None = None
 
 
 class MissionMapAssociation(StrEnum):
@@ -74,10 +72,10 @@ class MissedArea:
     """
 
     kind: AreaType
-    area_id: str = field(repr=False)
-    name: str | None = field(repr=False)
+    area_id: str
+    name: str | None
     polygon: MapPolygon | None
-    visits: tuple[RoomVisit | ZoneVisit, ...] = field(repr=False)
+    visits: tuple[RoomVisit | ZoneVisit, ...]
 
     @property
     def version(self) -> MapVersion:
@@ -98,7 +96,7 @@ class MissionRunMap:
     association: MissionMapAssociation
     floor: MapFloor
     run: MapRunLayers | None
-    missed_areas: tuple[MissedArea, ...] | None = field(repr=False)
+    missed_areas: tuple[MissedArea, ...] | None
 
 
 def _mission_references_version(mission: Mission, version: MapVersion) -> bool:
@@ -228,7 +226,7 @@ class MissionMapRevision:
     which revision was requested. run joins geometry to the requested mission.
     """
 
-    version: MapVersion = field(repr=False)
+    version: MapVersion
     geometry: MapGeometry | None
     status_code: int | None = None
     run: MissionRunMap | None = None
@@ -246,13 +244,13 @@ class MissionMap:
     """
 
     route: MissionMapRoute
-    static_map_id: str | None = field(repr=False)
-    requested_static_map_id: str | None = field(repr=False)
-    static_v4_map_ids: tuple[str, ...] | None = field(repr=False)
+    static_map_id: str | None
+    requested_static_map_id: str | None
+    static_v4_map_ids: tuple[str, ...] | None
     revisions: tuple[MissionMapRevision, ...] | None
     geometry: MapGeometry | None
     rendered: RenderedMissionMap | None
-    map_id: str | None = field(default=None, repr=False)
+    map_id: str | None = None
     status_code: int | None = None
     run: MissionRunMap | None = None
 

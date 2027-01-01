@@ -14,6 +14,8 @@ from roombapy_cloud import (
     RoombaCloudClient,
     RoombaCloudConnectionError,
 )
+from roombapy_cloud._broker import authorizations
+from roombapy_cloud.discovery import IdentityService
 from roombapy_cloud.maintenance import MaintenanceThreshold, PartUnit
 from tests.fixtures import MISSION
 
@@ -61,6 +63,29 @@ def account():
 
 
 class SignIn(unittest.IsolatedAsyncioTestCase):
+    def test_account_and_broker_reprs_exclude_credentials(self) -> None:
+        group = authorizations(
+            [
+                {
+                    "client_id": "installation",
+                    "iot_authorizer_name": "demo",
+                    "iot_signature": "test-signature",
+                    "iot_token": "test-token",
+                    "devices": ["downstairs"],
+                    "expires": 2147483647,
+                }
+            ]
+        )["downstairs"]
+        service = IdentityService("test-key", "example.org")
+        identity = GigyaIdentity("test-user", "test-signature", 1)
+        text = repr((group, service, identity))
+        self.assertIn("downstairs", text)
+        self.assertIn("example.org", text)
+        self.assertIn("test-user", text)
+        self.assertNotIn("test-signature", text)
+        self.assertNotIn("test-token", text)
+        self.assertNotIn("test-key", text)
+
     async def test_discover_login_read_and_renew(self):
         identities = AsyncMock(
             side_effect=[

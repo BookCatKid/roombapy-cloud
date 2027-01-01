@@ -5,7 +5,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, time
 from types import MappingProxyType
-from typing import NotRequired, TypedDict, override
+from typing import NotRequired, TypedDict
 
 from .commands import CommandParameters, read_parameters
 from .favorites import Favorite, saved_favorite_id
@@ -23,28 +23,24 @@ from .shadows import CurrentState
 class Household:
     """An account household and all associated robot IDs in service order."""
 
-    household_id: str = field(repr=False)
-    name: str = field(repr=False)
-    robot_ids: tuple[str, ...] = field(repr=False)
-
-    @override
-    def __repr__(self) -> str:
-        return f"Household(robots={len(self.robot_ids)})"
+    household_id: str
+    name: str
+    robot_ids: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _HouseholdSchedule:
-    household_id: str = field(repr=False)
-    household_schedule_id: str = field(repr=False)
-    schedule_id: str = field(repr=False)
-    robot_id: str = field(repr=False)
-    name: str | None = field(repr=False)
+    household_id: str
+    household_schedule_id: str
+    schedule_id: str
+    robot_id: str
+    name: str | None
     days: frozenset[Day]
     local_time: time
     enabled: bool
     repeats_weekly: bool
     schedule_ids_by_robot: Mapping[str, str] | None = field(
-        default=None, repr=False, hash=False
+        default=None, hash=False
     )
 
 
@@ -52,7 +48,7 @@ class _HouseholdSchedule:
 class DoNotDisturbSchedule(_HouseholdSchedule):
     """One robot's quiet period. Writes affect the entire household group."""
 
-    name: str = field(repr=False)
+    name: str
     end_time: time
 
     def active_for(
@@ -109,16 +105,16 @@ class SmartCleanSchedule(_HouseholdSchedule):
     schedule_ids_by_robot is absent for groups with mixed actions.
     """
 
-    favorite_id: str = field(repr=False)
+    favorite_id: str
     timebox_minutes: int | None
-    favorite: Favorite | None = field(repr=False, compare=False)
+    favorite: Favorite | None = field(compare=False)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ScheduledDoNotDisturb:
     """A household quiet period. An earlier end time means the following day."""
 
-    name: str = field(repr=False)
+    name: str
     days: frozenset[Day]
     local_time: time
     end_time: time
@@ -135,12 +131,12 @@ class ScheduledDoNotDisturb:
 class ScheduledSmartClean:
     """A household-local schedule for one saved Smart Clean favorite."""
 
-    favorite: Favorite = field(repr=False)
+    favorite: Favorite
     days: frozenset[Day]
     local_time: time
     enabled: bool
     repeats_weekly: bool
-    name: str | None = field(default=None, repr=False)
+    name: str | None = None
     timebox_minutes: int | None = None
 
     def __post_init__(self) -> None:

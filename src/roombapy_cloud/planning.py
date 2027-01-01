@@ -1,6 +1,6 @@
 """Combined robot and household schedule projections."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 
 from .account import AccountRobot
@@ -37,7 +37,7 @@ class HouseholdPlan:
     starts: tuple[HouseholdStart, ...]
     undated: tuple[ScheduleEntry | SmartCleanSchedule, ...]
     quiet_hours: tuple[DoNotDisturbSchedule, ...]
-    unavailable_robot_ids: tuple[str, ...] = field(repr=False)
+    unavailable_robot_ids: tuple[str, ...]
 
 
 def robot_starts(

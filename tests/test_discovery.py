@@ -320,7 +320,7 @@ class AssetDiscovery(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     result.potential_robot_ids, {"first", "second"}
                 )
-                self.assertNotIn("first", repr(result))
+                self.assertIn("first", repr(result))
 
     async def test_discovery_failure_does_not_include_robot_id(self):
         async with httpx.AsyncClient(

@@ -90,7 +90,7 @@ class Teaming(unittest.TestCase):
         self.assertFalse(morning.cancelled)
         self.assertTrue(later.cancelled)
         self.assertIsNone(later.local_time)
-        self.assertNotIn("morning", repr(morning))
+        self.assertIn("morning", repr(morning))
 
         def row(team_id: str, enabled: bool) -> ScheduleRow:
             return {
@@ -193,7 +193,7 @@ class Teaming(unittest.TestCase):
                 (AreaType.ROOM, "3", "other"),
             ],
         )
-        self.assertNotIn("floor", repr(team))
+        self.assertIn("floor", repr(team))
 
 
 class TeamWatch(unittest.IsolatedAsyncioTestCase):
@@ -307,7 +307,7 @@ class LiveTeaming(unittest.TestCase):
         self.assertTrue(current.teaming_in_progress)
         event = present(current.teaming)
         self.assertEqual(event.team_id, "private-team")
-        self.assertNotIn("private-team", repr(current))
+        self.assertIn("private-team", repr(current))
         self.assertEqual(event.reported_at, datetime(1970, 1, 1, tzinfo=UTC))
         self.assertIs(event.details[0], TeamingDetail.PRIMARY_RUNNING)
         boundary = datetime(1970, 1, 1, 7, tzinfo=timezone(timedelta(hours=2)))
@@ -502,8 +502,8 @@ class TeamingReports(unittest.TestCase):
             report.primary.matches(iter(history)), (first, second)
         )
         self.assertEqual(present(report.secondary).matches(history), (mop,))
-        self.assertNotIn("private-team", repr(report))
-        self.assertNotIn("vacuum", repr(report))
+        self.assertIn("private-team", repr(report))
+        self.assertIn("vacuum", repr(report))
 
     def test_missing_secondary_and_unknown_status_are_preserved(self) -> None:
         running, failed, unknown = parse_teaming_reports(

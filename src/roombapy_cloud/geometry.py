@@ -1,13 +1,13 @@
 """Versioned Classic spatial maps in the robot's map coordinate system."""
 
-from collections.abc import Iterator, Mapping, Sized
-from dataclasses import dataclass, field
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import IntFlag, StrEnum
 from math import fsum, isfinite
 from sys import float_info
 from types import MappingProxyType
-from typing import Literal, NotRequired, TypedDict, override
+from typing import Literal, NotRequired, TypedDict
 
 from .maps import (
     MapVersion,
@@ -18,20 +18,12 @@ from .maps import (
 )
 
 
-def _count(items: Sized | None) -> int | None:
-    return None if items is None else len(items)
-
-
 @dataclass(frozen=True, slots=True)
 class MapPoint:
     """One point in metres in the map's original axes, before display rotation."""
 
     x: float
     y: float
-
-    @override
-    def __repr__(self) -> str:
-        return "MapPoint(<redacted>)"
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,10 +32,6 @@ class MapPose:
 
     position: MapPoint
     orientation_rad: float
-
-    @override
-    def __repr__(self) -> str:
-        return "MapPose(<redacted>)"
 
 
 def _ring_area(ring: tuple[MapPoint, ...]) -> float:
@@ -79,12 +67,6 @@ class MapPolygon:
     outlines: tuple[tuple[MapPoint, ...], ...]
     name: str | None
 
-    @override
-    def __repr__(self) -> str:
-        vertices = sum(map(len, self.outlines))
-        holes = len(self.outlines) - 1
-        return f"MapPolygon(vertices={vertices}, holes={holes})"
-
     @property
     def area(self) -> float:
         """Planar area in squared map units, excluding interior rings."""
@@ -112,8 +94,8 @@ class MapPolygon:
 class MapHazard:
     """One reported hazard and its detection event on this revision."""
 
-    hazard_id: str = field(repr=False)
-    event_id: str = field(repr=False)
+    hazard_id: str
+    event_id: str
     polygon: MapPolygon
 
 
@@ -125,7 +107,7 @@ class AddedSpace:
     the added polygons reported in the change log.
     """
 
-    room_id: str = field(repr=False)
+    room_id: str
     is_new_room: bool
     polygons: tuple[MapPolygon, ...]
 
@@ -146,7 +128,7 @@ class DebrisClassification:
 class VisualDebris:
     """One visual detection, independent of dirt sensor samples."""
 
-    detection_id: str = field(repr=False)
+    detection_id: str
     polygon: MapPolygon
     classifications: tuple[DebrisClassification, ...]
 
@@ -165,7 +147,7 @@ class MapEscapeEvent:
     """A mapped event with no implied timestamp or mission outcome."""
 
     kind: EscapeEventType | str
-    pose: MapPose = field(repr=False)
+    pose: MapPose
 
 
 class CoverageMode(IntFlag):
@@ -185,12 +167,6 @@ class MapCoverage:
     mode: CoverageMode | None
     polygons: tuple[MapPolygon, ...]
 
-    @override
-    def __repr__(self) -> str:
-        return (
-            f"MapCoverage(mode={self.mode!r}, polygons={len(self.polygons)})"
-        )
-
 
 @dataclass(frozen=True, slots=True)
 class MapPointLayer:
@@ -199,13 +175,6 @@ class MapPointLayer:
     points: tuple[MapPoint, ...]
     point_width: float
     point_height: float
-
-    @override
-    def __repr__(self) -> str:
-        return (
-            f"MapPointLayer(points={len(self.points)}, "
-            f"point_width={self.point_width}, point_height={self.point_height})"
-        )
 
 
 class FloorType(StrEnum):
@@ -230,13 +199,6 @@ class FloorSurface:
     floor_type: FloorType | str
     polygons: tuple[MapPolygon, ...]
 
-    @override
-    def __repr__(self) -> str:
-        return (
-            f"FloorSurface(floor_type={self.floor_type!r}, "
-            f"polygons={len(self.polygons)})"
-        )
-
 
 class MapObjectType(StrEnum):
     BED = "bed"
@@ -255,13 +217,6 @@ class MapObject(MapPolygon):
     room_id: str
     room: MapPolygon
 
-    @override
-    def __repr__(self) -> str:
-        return (
-            f"MapObject(object_type={self.object_type!r}, "
-            f"polygon={MapPolygon.__repr__(self)})"
-        )
-
 
 @dataclass(frozen=True, slots=True)
 class MapZone(MapPolygon):
@@ -269,13 +224,6 @@ class MapZone(MapPolygon):
 
     extent: ZoneExtent | str | None
     related_objects: Mapping[str, MapObject | None] | None
-
-    @override
-    def __repr__(self) -> str:
-        return (
-            f"MapZone(extent={self.extent!r}, "
-            f"polygon={MapPolygon.__repr__(self)})"
-        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,16 +233,12 @@ class MapDoor:
     room_ids: tuple[str, str]
     points: tuple[MapPoint, ...]
 
-    @override
-    def __repr__(self) -> str:
-        return f"MapDoor(points={len(self.points)})"
-
 
 @dataclass(frozen=True, slots=True)
 class MapFloor:
     """Saved floor geometry for one map revision, independent of a run."""
 
-    robot_id: str = field(repr=False)
+    robot_id: str
     version: MapVersion
     format_version: str
     resolution: float
@@ -310,14 +254,6 @@ class MapFloor:
     floor_types: tuple[FloorSurface, ...] | None
     aggregate_floor_types: tuple[FloorSurface, ...] | None
 
-    @override
-    def __repr__(self) -> str:
-        return (
-            f"MapFloor(format_version={self.format_version!r}, "
-            f"resolution={self.resolution}, rooms={len(self.rooms)}, "
-            f"zones={_count(self.zones)}, doors={_count(self.doors)})"
-        )
-
 
 @dataclass(frozen=True, slots=True)
 class MapRunLayers:
@@ -331,7 +267,7 @@ class MapRunLayers:
     poses and dock, start and end poses remain separate run layers.
     """
 
-    mission_id: str | None = field(repr=False)
+    mission_id: str | None
     mission_number: int | None
     created_at: datetime | None
     coverage: tuple[MapCoverage, ...] | None
@@ -349,17 +285,6 @@ class MapRunLayers:
     start_poses: tuple[MapPose, ...] | None
     end_poses: tuple[MapPose, ...] | None
 
-    @override
-    def __repr__(self) -> str:
-        return (
-            f"MapRunLayers(mission_number={self.mission_number}, "
-            f"coverage={_count(self.coverage)}, "
-            f"escape_events={_count(self.escape_events)}, "
-            f"hazards={_count(self.hazards)}, clutter={_count(self.clutter)}, "
-            f"visual_debris={_count(self.visual_debris)}, "
-            f"added_spaces={_count(self.added_spaces)})"
-        )
-
 
 @dataclass(frozen=True, slots=True)
 class MapGeometry:
@@ -375,7 +300,7 @@ class MapGeometry:
     Use floor for saved structure and run_layers for snapshot overlays.
     """
 
-    robot_id: str = field(repr=False)
+    robot_id: str
     version: MapVersion
     format_version: str
     resolution: float
@@ -404,18 +329,9 @@ class MapGeometry:
     frontiers: tuple[tuple[MapPoint, ...], ...] | None
     floor_types: tuple[FloorSurface, ...] | None
     aggregate_floor_types: tuple[FloorSurface, ...] | None
-    mission_id: str | None = field(default=None, repr=False)
+    mission_id: str | None = None
     mission_number: int | None = None
     created_at: datetime | None = None
-
-    @override
-    def __repr__(self) -> str:
-        return (
-            f"MapGeometry(mission_number={self.mission_number}, "
-            f"created_at={self.created_at!r}, rooms={len(self.rooms)}, "
-            f"escape_events={_count(self.escape_events)}, "
-            f"hazards={_count(self.hazards)}, clutter={_count(self.clutter)})"
-        )
 
     def rooms_at(self, point: MapPoint) -> Mapping[str, MapPolygon]:
         """Return all room interiors containing a point on this revision."""

@@ -1,10 +1,10 @@
 """Action availability from Classic robot state, capabilities and map policies."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Self, override
+from typing import Self
 
 from .account import AccountRobot
 from .commands import PreparedCleaning
@@ -169,7 +169,7 @@ class ActionReason:
     setting: str | None = None
     dock_mode: DockMode | None = None
     dock_state: DockState | int | None = None
-    area_id: str | None = field(default=None, repr=False)
+    area_id: str | None = None
     part_id: str | None = None
 
     @property
@@ -204,18 +204,11 @@ class RobotActions:
     counter belonging to this robot.
     """
 
-    robot_id: str = field(repr=False)
+    robot_id: str
     actions: MappingProxyType[Action, ActionAvailability]
-    state: CurrentState | None = field(repr=False)
-    settings: RobotSettings | None = field(repr=False)
+    state: CurrentState | None
+    settings: RobotSettings | None
     parts: tuple[PartLife, ...] = ()
-
-    @override
-    def __repr__(self) -> str:
-        return (
-            f"RobotActions(available={self.available!r}, "
-            f"child_lock={self.child_lock}, parts={len(self.parts)})"
-        )
 
     @property
     def child_lock(self) -> bool | None:

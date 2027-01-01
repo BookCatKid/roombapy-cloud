@@ -38,7 +38,7 @@ from .preferences import CleaningPreferences
 class ScheduledAreas:
     """Rooms and cleaning zones from one map, in the requested sequence."""
 
-    smart_map: SmartMap = field(repr=False)
+    smart_map: SmartMap
     targets: tuple[AreaTarget, ...]
     ordered: bool
 
@@ -66,7 +66,7 @@ class ScheduledCleaning:
     repeats_weekly: bool
     areas: ScheduledAreas | None = None
     preferences: CleaningPreferences | None = None
-    favorite: Favorite | None = field(default=None, repr=False)
+    favorite: Favorite | None = None
 
     @classmethod
     def weekly(
@@ -144,7 +144,7 @@ class ScheduleEntry:
     enabled: bool
     repeats_weekly: bool
     command_details: MissionCommand
-    robot_id: str | None = field(default=None, repr=False, kw_only=True)
+    robot_id: str | None = field(default=None, kw_only=True)
 
     @property
     def needs_area_names(self) -> bool:

@@ -89,9 +89,8 @@ class HouseholdSchedules(unittest.TestCase):
         self.assertEqual(second.robot_ids, first.robot_ids)
         self.assertNotEqual(first.household_id, second.household_id)
         self.assertEqual(empty.robot_ids, ())
-        self.assertEqual(repr(first), "Household(robots=1)")
-        self.assertEqual(repr(empty), "Household(robots=0)")
-        self.assertNotIn("Private home", repr(first))
+        self.assertIn("robot_ids=('mop',)", repr(first))
+        self.assertIn("Private home", repr(first))
         self.assertEqual(parse_households([]), [])
 
     def test_one_time_midnight_and_missing_favorite(self):
@@ -106,8 +105,8 @@ class HouseholdSchedules(unittest.TestCase):
         self.assertIsNone(item.timebox_minutes)
         self.assertEqual(item.favorite_id, "unresolved")
         self.assertIsNone(item.favorite)
-        self.assertNotIn("private", repr(item))
-        self.assertNotIn("unresolved", repr(item))
+        self.assertIn("private", repr(item))
+        self.assertIn("unresolved", repr(item))
 
     def test_weekly_timebox_and_order(self):
         self.options.update(
@@ -252,7 +251,7 @@ class QuietPeriods(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mop.schedule_id, "private-assignment")
         self.assertEqual(mop.days, {Day.FRIDAY, Day.SATURDAY})
         self.assertTrue(mop.repeats_weekly)
-        self.assertNotIn("private", repr(mop))
+        self.assertIn("private", repr(mop))
         for day, hour, minute, active in (
             (3, 6, 59, False),
             (3, 22, 29, False),

@@ -122,9 +122,9 @@ class Notifications(unittest.TestCase):
         self.assertEqual(first_notice.content[0].display_order, 0)
         self.assertIn("raw_kind='Future'", repr(first_notice))
         self.assertIn(
-            "NotificationContent(display_order=0)", repr(first_notice)
+            "NotificationContent(display_order=0,", repr(first_notice)
         )
-        self.assertNotIn("private", repr(items))
+        self.assertIn("private headline", repr(items))
 
     def test_schedule_selects_highest_scores_across_rooms_without_shifting_local_time(
         self,
@@ -198,7 +198,7 @@ class Surveys(unittest.IsolatedAsyncioTestCase):
         )
         first, second = notification.surveys
         self.assertEqual(second.survey_id, "second")
-        self.assertNotIn("first/one", repr(first))
+        self.assertIn("first/one", repr(first))
         (robot,) = parse_account_robots(
             {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
         )
@@ -276,7 +276,7 @@ class Surveys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [answer.value for answer in choice.answers], ["Yes", "No"]
         )
-        self.assertNotIn("Rate the result", repr(survey))
+        self.assertIn("Rate the result", repr(survey))
 
     async def test_answer_actions_preserve_nested_questions_and_links(
         self,
@@ -361,7 +361,7 @@ class Surveys(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(browser.url, link)
         self.assertIs(web.kind, SurveyActionKind.OPEN_WEB_VIEW)
         self.assertEqual(web.questions, ())
-        self.assertNotIn(link, repr(survey))
+        self.assertIn(link, repr(survey))
 
     def test_survey_response_cannot_switch_event_or_survey(self):
         reference = SurveyReference("unit", "event", "one")

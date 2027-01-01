@@ -12,7 +12,7 @@ from enum import StrEnum
 from io import BytesIO
 from math import isfinite
 from types import MappingProxyType
-from typing import cast, override
+from typing import cast
 
 from cryptography.hazmat.primitives import padding as symmetric_padding
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -62,10 +62,6 @@ class ObstaclePose:
     y: float
     theta: float
 
-    @override
-    def __repr__(self) -> str:
-        return "ObstaclePose(<redacted>)"
-
 
 @dataclass(frozen=True, slots=True)
 class ObstacleBoundingBox:
@@ -81,11 +77,11 @@ class ObstacleBoundingBox:
 class ObstacleImage:
     """One image entry from a Classic obstacle manifest."""
 
-    event_id: str = field(repr=False)
-    image_id: str = field(repr=False)
-    timestamp_us: int = field(repr=False)
-    pmap_id: str = field(repr=False)
-    pose: ObstaclePose = field(repr=False)
+    event_id: str
+    image_id: str
+    timestamp_us: int
+    pmap_id: str
+    pose: ObstaclePose
     confidence: float
     event_type: str
     bounding_box: ObstacleBoundingBox
@@ -93,21 +89,21 @@ class ObstacleImage:
     class_label: str
     width: int
     height: int
-    pmap_version_id: str | None = field(default=None, repr=False)
-    region_id: str | None = field(default=None, repr=False)
-    zone_id: str | None = field(default=None, repr=False)
+    pmap_version_id: str | None = None
+    region_id: str | None = None
+    zone_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ObstacleFile:
     """One file named in a Classic secure-data manifest."""
 
-    name: str = field(repr=False)
+    name: str
     file_type: ObstacleFileType
     raw_file_type: str
-    image: ObstacleImage | None = field(default=None, repr=False)
-    bundle_id: str | None = field(default=None, repr=False)
-    association_id: str | None = field(default=None, repr=False)
+    image: ObstacleImage | None = None
+    bundle_id: str | None = None
+    association_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,14 +112,7 @@ class ObstacleManifest:
 
     schema_version: int
     files: tuple[ObstacleFile, ...]
-    error: str | None = field(default=None, repr=False)
-
-    @override
-    def __repr__(self) -> str:
-        return (
-            f"ObstacleManifest(schema_version={self.schema_version}, "
-            f"files={len(self.files)}, images={len(self.images)})"
-        )
+    error: str | None = None
 
     @property
     def images(self) -> tuple[ObstacleImage, ...]:
@@ -183,12 +172,8 @@ class ObstacleImageMetadata:
 class DecodedObstacleImage:
     """One checksum-verified decrypted image and its manifest image ID."""
 
-    image_id: str = field(repr=False)
-    data: bytes = field(repr=False)
-
-    @override
-    def __repr__(self) -> str:
-        return f"DecodedObstacleImage(bytes={len(self.data)})"
+    image_id: str
+    data: bytes
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,7 +181,7 @@ class ObstacleImageBundle:
     """An unpacked Classic gzip-compressed tar image bundle."""
 
     manifest: ObstacleManifest
-    files: Mapping[str, bytes] = field(repr=False, compare=False)
+    files: Mapping[str, bytes] = field(compare=False)
 
     def decrypt_images(
         self,

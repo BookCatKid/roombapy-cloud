@@ -100,11 +100,11 @@ class _AssetDiscovery(_Deployment, total=False):
 class AssetServices:
     """Service endpoints for an unassociated robot and any replacement ID candidates."""
 
-    robot_id: str = field(repr=False)
-    deployment_id: str | None = field(repr=False)
+    robot_id: str
+    deployment_id: str | None
     deployment: Deployment
     ttl_seconds: int | None
-    potential_robot_ids: frozenset[str] = field(repr=False)
+    potential_robot_ids: frozenset[str]
 
 
 class _Gigya(TypedDict):

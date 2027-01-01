@@ -1,7 +1,7 @@
 """Classic household clean scores."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Never, NotRequired, TypedDict
 
@@ -13,33 +13,33 @@ class RoomScore:
     """A score from zero to one, or None for an unknown reading."""
 
     room_id: str
-    name: str | None = field(repr=False)
+    name: str | None
     score: float | None
     updated_at: datetime
-    updated_by: str = field(repr=False)
+    updated_by: str
 
 
 @dataclass(frozen=True, slots=True)
 class ScoredMission:
     number: int
-    mission_id: str = field(repr=False)
+    mission_id: str
     started_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
 class MapScores:
     version: MapVersion
-    user_map_version_id: str = field(repr=False)
-    smart_clean_id: str = field(repr=False)
+    user_map_version_id: str
+    smart_clean_id: str
     last_processed: ScoredMission | None
     rooms: tuple[RoomScore, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class CleanScoreError:
-    map_id: str = field(repr=False)
+    map_id: str
     code: int
-    description: str = field(repr=False)
+    description: str
 
 
 @dataclass(frozen=True, slots=True)

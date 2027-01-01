@@ -27,7 +27,7 @@ class _AccountInfo(TypedDict):
 class GigyaIdentity:
     """Fresh account identity from the provider's accounts.getAccountInfo result."""
 
-    uid: str = field(repr=False)
+    uid: str
     signature: str = field(repr=False)
     timestamp: int
 
@@ -50,20 +50,20 @@ class GigyaIdentity:
 class AppInfo:
     """The caller's app installation, shared by login and gateway reads."""
 
-    app_id: str = field(repr=False)
+    app_id: str
     version: str
     language: str
-    device_name: str = field(repr=False)
-    device_id: str | None = field(default=None, repr=False)
+    device_name: str
+    device_id: str | None = None
 
 
 @dataclass(slots=True)
 class ClassicLogin:
-    http: httpx.AsyncClient = field(repr=False)
-    gateway: str = field(repr=False)
+    http: httpx.AsyncClient
+    gateway: str
     app: AppInfo
     get_identity: Callable[[], Awaitable[GigyaIdentity]] = field(repr=False)
-    _uid: str | None = field(default=None, init=False, repr=False)
+    _uid: str | None = field(default=None, init=False)
 
     async def __call__(self) -> LoginResponse:
         url = gateway_url(self.gateway, "v2/login")

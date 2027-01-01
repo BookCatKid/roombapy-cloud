@@ -210,14 +210,14 @@ class SettingsWrites(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn(name, str(failure.exception))
         self.publisher.publish.assert_not_called()
 
-    def test_reported_name_is_private_and_independent_of_desired(self):
+    def test_reported_name_is_independent_of_desired(self):
         state: ShadowState = {"reported": {}, "desired": {"name": "Requested"}}
         snapshot: ShadowSnapshot = {"timestamp": 1, "state": state}
         self.assertIsNone(parse_settings(snapshot).name)
         state["reported"]["name"] = "Private name"
         settings = parse_settings(snapshot)
         self.assertEqual(settings.name, "Private name")
-        self.assertNotIn("Private name", repr(settings))
+        self.assertIn("Private name", repr(settings))
 
     async def test_persistent_careful_drive_uses_a_numeric_switch(self):
         for enabled in (False, True):

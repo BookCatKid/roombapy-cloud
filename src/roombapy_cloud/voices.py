@@ -35,7 +35,7 @@ class RobotVoice:
 
     locale: str
     variant: str | None = None
-    _language_id: int | None = field(default=None, repr=False, compare=False)
+    _language_id: int | None = field(default=None, compare=False)
 
     @classmethod
     def from_wire(

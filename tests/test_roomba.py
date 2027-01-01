@@ -708,7 +708,7 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(removed.mop, mop)
         for run in (ambiguous, missing, failed, removed, same_robot):
             self.assertIsNone(run.cleaning_minutes)
-        self.assertNotIn("private-team", repr(runs))
+        self.assertIn("private-team", repr(runs))
         self.assertCountEqual(
             self.paths[3:],
             [

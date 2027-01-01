@@ -2,7 +2,7 @@
 
 import json
 from calendar import Day
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime, time
 from enum import IntFlag, StrEnum
 from math import isfinite
@@ -66,9 +66,9 @@ class RecommendedCleaning:
     day: Day
     local_time: time
     score: float
-    room_id: str | None = field(repr=False)
-    map_id: str | None = field(repr=False)
-    version_id: str | None = field(repr=False)
+    room_id: str | None
+    map_id: str | None
+    version_id: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +76,7 @@ class ScheduleRecommendation:
     """Highest scoring suggestions for the requested count, independent of saved schedules."""
 
     version: str
-    timezone: str | None = field(repr=False)
+    timezone: str | None
     suggestions: tuple[RecommendedCleaning, ...]
 
 
@@ -85,22 +85,22 @@ class NotificationContent:
     """One content block. Text and resource IDs can be supplied independently."""
 
     display_order: int | None
-    text: str | None = field(repr=False)
-    text_id: str | None = field(repr=False)
-    html: str | None = field(repr=False)
-    html_id: str | None = field(repr=False)
-    image_id: str | None = field(repr=False)
-    webview_url: str | None = field(repr=False)
-    script_id: str | None = field(repr=False)
+    text: str | None
+    text_id: str | None
+    html: str | None
+    html_id: str | None
+    image_id: str | None
+    webview_url: str | None
+    script_id: str | None
 
 
 @dataclass(frozen=True, slots=True)
 class Notification:
     """A robot-scoped event. Repeated object IDs may have distinct event IDs."""
 
-    robot_id: str = field(repr=False)
-    event_id: str = field(repr=False)
-    object_id: str | None = field(repr=False)
+    robot_id: str
+    event_id: str
+    object_id: str | None
     kind: NotificationKind
     raw_kind: str
     flags: NotificationFlag
@@ -110,16 +110,14 @@ class Notification:
     state_updated_at: datetime | None
     content_id: int
     content_version: int
-    category: str | None = field(repr=False)
-    category_id: str | None = field(repr=False)
-    headline: str | None = field(repr=False)
-    headline_id: str | None = field(repr=False)
+    category: str | None
+    category_id: str | None
+    headline: str | None
+    headline_id: str | None
     action_type: NotificationAction | None
     raw_action_type: str | None
     content: tuple[NotificationContent, ...]
-    schedule_recommendation: ScheduleRecommendation | None = field(
-        default=None, repr=False
-    )
+    schedule_recommendation: ScheduleRecommendation | None = None
     surveys: tuple[SurveyReference, ...] = ()
 
     @property

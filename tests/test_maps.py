@@ -55,9 +55,8 @@ class SmartMaps(unittest.TestCase):
         )
         self.assertEqual(Room(floor, "2").name, "Office")
         self.assertEqual(floor.zone("Office").area_id, "1")
-        self.assertIn("rooms=2, zones=1", repr(floor))
-        self.assertNotIn("Office", repr(floor))
-        self.assertNotIn("Office", repr(floor.zone("Office")))
+        self.assertIn("Office", repr(floor))
+        self.assertIn("Office", repr(floor.zone("Office")))
 
     def test_floor_and_area_names_are_scoped_to_the_selected_robot_and_floor(
         self,
@@ -197,8 +196,8 @@ class SmartMaps(unittest.TestCase):
         self.assertEqual(
             detected.related_object_ids, ("private-a", "private-b")
         )
-        self.assertNotIn("private-a", repr(floor))
-        self.assertNotIn("detected", repr(detected))
+        self.assertIn("private-a", repr(floor))
+        self.assertIn("detected", repr(detected))
         self.assertIs(other.extent, ZoneExtent.RUG)
         self.assertEqual(other.confidence, 1)
         self.assertIsNone(other.related_object_ids)

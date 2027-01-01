@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import Enum, StrEnum
 from types import MappingProxyType
-from typing import NotRequired, TypedDict, override
+from typing import NotRequired, TypedDict
 
 from .durations import (
     DurationEstimate,
@@ -155,29 +155,23 @@ class ZoneExtent(StrEnum):
 class ZoneDetails:
     category: ZoneType | str | None
     extent: ZoneExtent | str | None
-    related_object_ids: tuple[str, ...] | None = field(
-        default=None, repr=False
-    )
+    related_object_ids: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ObservedZone:
     """A detected area on one map revision, separate from saved cleaning targets."""
 
-    zone_id: str = field(repr=False)
+    zone_id: str
     extent: ZoneExtent | str | None
     confidence: int
-    related_object_ids: tuple[str, ...] | None = field(repr=False)
+    related_object_ids: tuple[str, ...] | None
 
 
 @dataclass(frozen=True, slots=True)
 class MapVersion:
-    map_id: str = field(repr=False)
-    version_id: str = field(repr=False)
-
-    @override
-    def __repr__(self) -> str:
-        return "MapVersion(<redacted>)"
+    map_id: str
+    version_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,13 +191,13 @@ class SmartMap:
     """
 
     version: MapVersion
-    robot_ids: tuple[str, ...] | None = field(repr=False)
+    robot_ids: tuple[str, ...] | None
     rooms: Mapping[str, str] | None
     zones: Mapping[str, str] | None
     keep_out_zones: Mapping[str, str] | None = None
     name: str | None = None
-    requested_robot_id: str | None = field(default=None, repr=False)
-    user_map_version_id: str | None = field(default=None, repr=False)
+    requested_robot_id: str | None = None
+    user_map_version_id: str | None = None
     room_types: Mapping[str, RoomType | None] | None = None
     room_policies: Mapping[str, AreaPolicy] | None = None
     zone_policies: Mapping[str, AreaPolicy] | None = None
@@ -215,8 +209,8 @@ class SmartMap:
     zone_estimates: Mapping[str, MapEstimate] | None = None
     state: str | None = None
     created_at: datetime | None = None
-    merged_map_ids: tuple[str, ...] | None = field(default=None, repr=False)
-    last_user_map_version_id: str | None = field(default=None, repr=False)
+    merged_map_ids: tuple[str, ...] | None = None
+    last_user_map_version_id: str | None = None
     has_header: bool = False
     reported_learning_percent: int | None = None
     shareability_type: int | None = None
@@ -232,15 +226,6 @@ class SmartMap:
     ) -> "Zone":
         """Select a cleaning zone by its unique, exact name on this map."""
         return resolve_zone((self,), name, floor=self, preferences=preferences)
-
-    @override
-    def __repr__(self) -> str:
-        rooms = None if self.rooms is None else len(self.rooms)
-        zones = None if self.zones is None else len(self.zones)
-        return (
-            f"SmartMap(state={self.state!r}, rooms={rooms}, zones={zones}, "
-            f"reported_learning_percent={self.reported_learning_percent})"
-        )
 
     @property
     def is_customized(self) -> bool:
@@ -289,8 +274,8 @@ class SmartMap:
 class Room:
     """A room selected by ID on a specific smart map."""
 
-    smart_map: SmartMap = field(repr=False)
-    area_id: str = field(repr=False)
+    smart_map: SmartMap
+    area_id: str
     preferences: CleaningPreferences | None = field(default=None, kw_only=True)
 
     @property
@@ -307,8 +292,8 @@ class Room:
 class Zone:
     """A cleaning zone selected by ID on a specific smart map."""
 
-    smart_map: SmartMap = field(repr=False)
-    area_id: str = field(repr=False)
+    smart_map: SmartMap
+    area_id: str
     preferences: CleaningPreferences | None = field(default=None, kw_only=True)
 
     @property

@@ -1,7 +1,7 @@
 """Classic maintenance counters."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import NotRequired, TypedDict
@@ -98,7 +98,7 @@ def parse_maintenance_thresholds(
 class PartLife:
     """One robot's part counter in the reported unit, with a UTC update time."""
 
-    robot_id: str = field(repr=False)
+    robot_id: str
     part_id: str
     category: PartCategory | str | None
     unit: PartUnit | str

@@ -32,12 +32,12 @@ class BrokerToken(TypedDict):
 
 @dataclass(frozen=True, slots=True)
 class Authorization:
-    client_id: str = field(repr=False)
-    name: str = field(repr=False)
+    client_id: str
+    name: str
     signature: str = field(repr=False)
     token: str = field(repr=False)
     expires: int
-    devices: frozenset[str] = field(repr=False)
+    devices: frozenset[str]
     serves_account: bool
 
 

@@ -1,7 +1,7 @@
 """Combined Classic mission history across multiple robots."""
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from .account import AccountRobot
 from .exceptions import RoombaCloudError
@@ -12,7 +12,7 @@ from .missions import Mission
 class HouseholdMission:
     """One mission report attributed to the exact account robot."""
 
-    robot: AccountRobot = field(repr=False)
+    robot: AccountRobot
     mission: Mission
 
 
@@ -20,7 +20,7 @@ class HouseholdMission:
 class HouseholdHistoryFailure:
     """A robot whose history request failed while other robots continued."""
 
-    robot: AccountRobot = field(repr=False)
+    robot: AccountRobot
     error: RoombaCloudError
 
 

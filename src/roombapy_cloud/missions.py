@@ -12,7 +12,6 @@ from typing import (
     Required,
     Self,
     TypedDict,
-    override,
 )
 
 from .commands import (
@@ -204,7 +203,7 @@ class TravelDetails:
     reason_code: int | None
     version: MapVersion | None = None
     area_id: str | None = None
-    name: str | None = field(default=None, repr=False)
+    name: str | None = None
     area_policy: AreaPolicy | None = field(default=None, kw_only=True)
 
     @property
@@ -277,8 +276,8 @@ class DiscoveredRoom:
     """Room identified when discovery ended, independent of cleaning visits."""
 
     version: MapVersion
-    room_id: str = field(repr=False)
-    name: str | None = field(default=None, repr=False)
+    room_id: str
+    name: str | None = None
     area_policy: AreaPolicy | None = None
 
 
@@ -321,11 +320,9 @@ class PolygonTarget:
 
     version: MapVersion
     polygon_id: str | None
-    outlines: tuple[tuple[tuple[float, float], ...], ...] | None = field(
-        repr=False
-    )
+    outlines: tuple[tuple[tuple[float, float], ...], ...] | None
     room_id: str | None
-    room_name: str | None = field(repr=False)
+    room_name: str | None
     area_policy: AreaPolicy | None = field(default=None, kw_only=True)
 
 
@@ -351,7 +348,7 @@ class RoomTraversal(_TimedEvent):
 
     version: MapVersion
     room_id: str | None
-    name: str | None = field(default=None, repr=False)
+    name: str | None = None
     area_policy: AreaPolicy | None = field(default=None, kw_only=True)
     trip: MissionInterval | None = None
 
@@ -405,7 +402,7 @@ class _Visit(_TimedEvent):
     status_code: int | None
     pass_count: int | None
     interruptions: tuple[MissionInterval, ...] = ()
-    name: str | None = field(default=None, repr=False)
+    name: str | None = None
     area_policy: AreaPolicy | None = field(default=None, kw_only=True)
     coverage: AreaCoverage | None = None
 
@@ -610,23 +607,21 @@ class Mission(_FinishedEvents):
     paused_minutes: int | None = None
     charging_minutes: int | None = None
     rescues: int | None = None
-    robot_id: str | None = field(default=None, repr=False)
+    robot_id: str | None = None
     command: MissionCommand | None = None
-    mission_id: str | None = field(default=None, repr=False)
+    mission_id: str | None = None
     ended_on_dock: bool | None = None
     tanks_used: int | None = None
     detected_pad: PadCategory | str | None = None
     fault: MissionFault | None = None
     evacuation_reports: tuple[EvacuationReport, ...] | None = None
     map_changes: tuple[MissionMapChanges, ...] | None = None
-    static_map_id: str | None = field(default=None, repr=False)
-    requested_static_map_id: str | None = field(default=None, repr=False)
-    static_v4_map_ids: tuple[str, ...] | None = field(default=None, repr=False)
-    robot_static_v4_map_ids: tuple[str, ...] | None = field(
-        default=None, repr=False
-    )
+    static_map_id: str | None = None
+    requested_static_map_id: str | None = None
+    static_v4_map_ids: tuple[str, ...] | None = None
+    robot_static_v4_map_ids: tuple[str, ...] | None = None
     robot_maps: tuple[MapVersion, ...] | None = None
-    linked_mission_id: str | None = field(default=None, repr=False)
+    linked_mission_id: str | None = None
     teaming_reports: tuple[TeamingReport, ...] | None = None
     pass_overlap: PassOverlap | None = None
     obstacle_sensitivities: Mapping[str, ObstacleSensitivity] | None = field(
@@ -815,7 +810,7 @@ class TimelineEvent:
     started_at: datetime | None
     version: MapVersion | None = None
     area_id: str | None = None
-    name: str | None = field(default=None, repr=False)
+    name: str | None = None
     area_policy: AreaPolicy | None = field(default=None, kw_only=True)
     status_code: int | None = None
     pass_count: int | None = None
@@ -838,7 +833,7 @@ class TimelineEvent:
 class PlannedArea:
     kind: AreaType
     area_id: str
-    name: str | None = field(default=None, repr=False)
+    name: str | None = None
     area_policy: AreaPolicy | None = field(default=None, kw_only=True)
 
 
@@ -851,9 +846,9 @@ class AreaPlan:
     """
 
     source: Literal["plan", "command"]
-    map_id: str = field(repr=False)
-    map_version_id: str | None = field(repr=False)
-    user_map_version_id: str | None = field(repr=False)
+    map_id: str
+    map_version_id: str | None
+    user_map_version_id: str | None
     ordered: bool | None
     areas: tuple[PlannedArea, ...]
 
@@ -887,7 +882,7 @@ class MissionTimeline(_FinishedEvents):
     excluding travel and servicing. None means unavailable or not requested.
     """
 
-    robot_id: str = field(repr=False)
+    robot_id: str
     number: int
     version: str
     command: MissionCommand | None
@@ -895,7 +890,7 @@ class MissionTimeline(_FinishedEvents):
     future_events: tuple[TimelineEvent, ...] | None
     area_plan: AreaPlan | None = None
     time_estimate: CleaningTimeEstimate | None = None
-    mission_id: str | None = field(default=None, repr=False)
+    mission_id: str | None = None
 
     @property
     def estimated_minutes_remaining(self) -> int | None:
@@ -2049,13 +2044,7 @@ type _AreaNames = dict[tuple[AreaType, str], str | None]
 class HistoricalNames:
     """Keep only area labels across a window of archived map revisions."""
 
-    by_version: dict[MapVersion, _AreaNames] = field(
-        default_factory=dict, repr=False
-    )
-
-    @override
-    def __repr__(self) -> str:
-        return f"HistoricalNames(revisions={len(self.by_version)})"
+    by_version: dict[MapVersion, _AreaNames] = field(default_factory=dict)
 
     def add(self, floor: "MapGeometry") -> None:
         names: _AreaNames = {

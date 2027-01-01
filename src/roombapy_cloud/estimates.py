@@ -1,7 +1,7 @@
 """Classic gateway cleaning time estimates."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import NotRequired, TypedDict
 
 from .commands import (
@@ -28,11 +28,11 @@ class TimeEstimate:
     The service identifies the map without specifying a version.
     """
 
-    robot_id: str = field(repr=False)
+    robot_id: str
     minutes: int
     confidence: EstimateConfidence | str
     parameters: MissionParameters | None
-    map_id: str | None = field(default=None, repr=False)
+    map_id: str | None = None
     area_type: AreaType | None = None
     area_id: str | None = None
 
@@ -58,7 +58,7 @@ class CleaningPreview:
 
     estimated_minutes: int | None
     areas: tuple[AreaPreview, ...] = ()
-    command: MissionCommand | None = field(default=None, repr=False)
+    command: MissionCommand | None = None
 
 
 _EMPTY_PARAMETERS = read_parameters({})

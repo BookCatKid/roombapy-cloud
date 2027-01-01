@@ -125,7 +125,7 @@ class CleaningPreviews(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             result.areas[0].confidence, EstimateConfidence.PARTIAL
         )
-        self.assertNotIn("Kitchen", repr(result))
+        self.assertIn("Kitchen", repr(result))
         self.assertEqual(
             self.reads,
             ["/v1/downstairs/pmaps", "/v1/robots/downstairs/time-estimates"],

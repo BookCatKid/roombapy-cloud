@@ -197,7 +197,7 @@ class DockStatus:
     """
 
     known: bool | None
-    dock_id: str | None = field(repr=False)
+    dock_id: str | None
     sku: str | None
     part_number: str | None
     firmware_version: str | None
@@ -424,11 +424,11 @@ class EvacuationReport:
     may have no mission number. raw_initiator retains the reported code.
     """
 
-    dock_id: str = field(repr=False)
+    dock_id: str
     dock_sku: str | None
     dock_part_number: str | None
     dock_version: str
-    robot_id: str = field(repr=False)
+    robot_id: str
     initiator: MissionInitiator
     raw_initiator: str
     mission_number: int | None
@@ -462,7 +462,7 @@ class DockLifetime:
     vendor-specific diagnostic counter with unverified increment semantics.
     """
 
-    dock_id: str = field(repr=False)
+    dock_id: str
     dock_version: str
     last_software_update: datetime | None
     total_evacuations: int
@@ -478,10 +478,10 @@ class DockHistory:
 
     reports: tuple[EvacuationReport, ...] | None
     lifetime: tuple[DockLifetime, ...] | None
-    robot_id: str | None = field(default=None, repr=False)
+    robot_id: str | None = None
 
     _by_robot: dict[str, dict[int, tuple[EvacuationReport, ...]]] = field(
-        init=False, default_factory=dict, repr=False, compare=False
+        init=False, default_factory=dict, compare=False
     )
 
     def __post_init__(self) -> None:

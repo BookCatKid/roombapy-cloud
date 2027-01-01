@@ -1308,7 +1308,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             vacuum.schedule_ids_by_robot, {"mop": "row-a", "vac": "row-b"}
         )
-        self.assertNotIn("row-a", repr(vacuum))
+        self.assertIn("row-a", repr(vacuum))
         entry = ScheduledSmartClean(
             favorite=favorite,
             days=frozenset({Day.SUNDAY, Day.TUESDAY}),

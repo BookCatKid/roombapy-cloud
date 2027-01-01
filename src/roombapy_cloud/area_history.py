@@ -28,8 +28,8 @@ class AreaSummary:
 
     version: MapVersion
     kind: AreaType
-    area_id: str = field(repr=False)
-    name: str | None = field(repr=False)
+    area_id: str
+    name: str | None
     report_count: int
     visits: tuple[_Visit, ...]
     net_visit_time: timedelta

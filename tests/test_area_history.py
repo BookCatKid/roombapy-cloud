@@ -249,7 +249,7 @@ class ClientHistory(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 summary.rooms[0].net_visit_time, timedelta(minutes=8)
             )
-            self.assertNotIn("Kitchen", repr(summary))
+            self.assertIn("Kitchen", repr(summary))
             self.assertEqual(summary.net_visit_time, timedelta(minutes=12))
             missing = await client.area_history(
                 other, limit=5, resolve_names=True

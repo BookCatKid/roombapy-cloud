@@ -1,9 +1,8 @@
 """Compare the recorded geometry of two revisions of the same floor."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from itertools import pairwise
-from typing import override
 
 from .geometry import MapFloor, MapPoint, MapPolygon
 
@@ -43,16 +42,6 @@ class MapAreaChanges:
     names_changed: tuple[str, ...]
     outlines_changed: tuple[str, ...]
     unchanged: tuple[str, ...]
-
-    @override
-    def __repr__(self) -> str:
-        return (
-            f"MapAreaChanges(added={len(self.added)}, "
-            f"removed={len(self.removed)}, "
-            f"names_changed={len(self.names_changed)}, "
-            f"outlines_changed={len(self.outlines_changed)}, "
-            f"unchanged={len(self.unchanged)})"
-        )
 
 
 def _compare_areas(
@@ -102,8 +91,8 @@ class MapRevisionDiff:
     separately, without transforming the recorded geometry.
     """
 
-    before: MapFloor = field(repr=False)
-    after: MapFloor = field(repr=False)
+    before: MapFloor
+    after: MapFloor
     rooms: MapAreaChanges
     zones: MapAreaChanges | None
     keep_out_zones: MapAreaChanges | None

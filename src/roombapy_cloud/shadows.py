@@ -445,7 +445,7 @@ class MissionStatus:
     error_code: int
     not_ready_code: int
     number: int
-    mission_id: str | None = field(repr=False)
+    mission_id: str | None
     mission_minutes: int | None
     initiator: MissionInitiator | None
     raw_initiator: str | None
@@ -614,7 +614,7 @@ def match_mission_history(
 @dataclass(frozen=True, slots=True)
 class _Snapshot:
     timestamp: datetime
-    robot_id: str | None = field(default=None, kw_only=True, repr=False)
+    robot_id: str | None = field(default=None, kw_only=True)
 
 
 class BinType(StrEnum):
@@ -658,18 +658,14 @@ class CurrentState(_Snapshot):
     tank_level: int | None = None
     tank_present: bool | None = None
     lid_open: bool | None = None
-    service_deployment_id: str | None = field(default=None, repr=False)
-    video_channel_suffix: str | None = field(default=None, repr=False)
+    service_deployment_id: str | None = None
+    video_channel_suffix: str | None = None
 
-    offset_events: tuple[tuple[datetime, timezone], ...] = field(
-        default=(), repr=False
-    )
+    offset_events: tuple[tuple[datetime, timezone], ...] = ()
 
     map_copy_types: tuple[int, ...] | None = None
     map_share_types: tuple[int, ...] | None = None
-    map_versions: Mapping[str, MapVersion] | None = field(
-        default=None, repr=False
-    )
+    map_versions: Mapping[str, MapVersion] | None = None
     registration_date: date | None = None
     teaming: TeamingState | None = None
 
@@ -992,9 +988,9 @@ class RobotSettings(_Snapshot):
     bin_detection: BinDetection | int | None = None
     refill_allowed: bool | None = None
     pass_overlap: PassOverlap | int | None = None
-    name: str | None = field(default=None, repr=False)
-    timezone_name: str | None = field(default=None, repr=False)
-    country_code: str | None = field(default=None, repr=False)
+    name: str | None = None
+    timezone_name: str | None = None
+    country_code: str | None = None
     log_upload_allowed: bool | None = None
     persistent_passes_disabled: bool | None = None
     voice: RobotVoice | None = None
@@ -1405,7 +1401,7 @@ class RobotSoftware(_Snapshot):
     audio_version: int | None = None
     update_status: FirmwareUpdateStatus | None = None
     update_error_code: int | None = None
-    update_id: str | None = field(default=None, repr=False)
+    update_id: str | None = None
 
     @property
     def update_origin(self) -> FirmwareUpdateOrigin | None:
@@ -1692,7 +1688,7 @@ class RobotLifetime:
     Docked hours include time spent on the dock after charging completes.
     """
 
-    robot_id: str | None = field(repr=False)
+    robot_id: str | None
     runtime_snapshot_at: datetime
     statistics_snapshot_at: datetime
     runtime_minutes: int | None
@@ -1711,7 +1707,7 @@ class RobotLifetime:
     dock_knockoffs: int | None = None
     dock_contact_chatter_events: int | None = None
     maintenance: Mapping[str, MaintenanceRecord] | None = None
-    dock_history: DockHistory | None = field(default=None, repr=False)
+    dock_history: DockHistory | None = None
 
     def with_dock_history(self, history: DockHistory) -> Self:
         """Combine this snapshot with the same robot's dock history offline."""

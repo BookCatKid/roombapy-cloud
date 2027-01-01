@@ -142,7 +142,7 @@ class TimeEstimates(unittest.TestCase):
         )
         self.assertEqual(estimates[0].confidence, "future")
         self.assertIs(present(estimates[1].parameters).two_pass, True)
-        self.assertNotIn("floor", repr(estimates))
+        self.assertIn("floor", repr(estimates))
 
 
 class RemainingCleaningTime(unittest.TestCase):

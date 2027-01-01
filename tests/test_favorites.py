@@ -235,7 +235,7 @@ class FavoriteCommands(unittest.TestCase):
         )
         self.assertTrue(params.two_pass)
         self.assertEqual(params.team_id, "private-team")
-        self.assertNotIn("private-team", repr(favorite))
+        self.assertIn("private-team", repr(favorite))
         room, zone = present(command.targets)
         room_params = present(room.parameters)
         self.assertIs(room_params.operating_mode, OperatingMode.VACUUMING)
@@ -394,7 +394,7 @@ class SavedTargetNames(unittest.TestCase):
         targets = present(other.targets)
         self.assertEqual([target.name for target in targets], [None, None])
         self.assertIsNone(targets[0].area_policy)
-        self.assertNotIn("Kitchen", repr(favorite))
+        self.assertIn("Kitchen", repr(favorite))
         self.assertEqual([favorite], parse_favorites(rows))
 
     def test_versions_are_not_interchangeable_and_untyped_ids_are_not_guessed(

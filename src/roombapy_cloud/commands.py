@@ -6,7 +6,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, time
 from enum import IntEnum, StrEnum
-from typing import NotRequired, Protocol, Self, TypedDict, final, override
+from typing import NotRequired, Protocol, Self, TypedDict, final
 
 from .account import AccountRobot
 from .maps import (
@@ -155,7 +155,7 @@ class MissionParameters:
     scrub: bool | None
     disposable_pad_wetness: PadWetness | int | None
     reusable_pad_wetness: PadWetness | int | None
-    team_id: str | None = field(repr=False)
+    team_id: str | None
     pad_plate_wetness: PadWetness | int | None = None
     suction_level: SuctionLevel | int | None = None
     ignore_keep_out_zones: bool | None = None
@@ -384,19 +384,17 @@ class AreaTarget:
     area_policy: AreaPolicy | None = field(
         default=None, compare=False, kw_only=True
     )
-    name: str | None = field(
-        default=None, repr=False, compare=False, kw_only=True
-    )
+    name: str | None = field(default=None, compare=False, kw_only=True)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Cleaning:
     """One newly authored robot command. Omit map and targets for the whole home."""
 
-    robot: AccountRobot = field(repr=False)
-    smart_map: SmartMap | None = field(default=None, repr=False)
+    robot: AccountRobot
+    smart_map: SmartMap | None = None
     targets: tuple[AreaTarget, ...] = ()
-    tag_ids: frozenset[str] = field(default=frozenset(), repr=False)
+    tag_ids: frozenset[str] = frozenset()
     ordered: bool = False
     preferences: CleaningPreferences | None = None
 
@@ -460,15 +458,8 @@ class SmartCleanModification(IntEnum):
 class CommandPolygon:
     """A requested polygon in the command's map coordinate system."""
 
-    polygon_id: str = field(repr=False)
-    outlines: tuple[tuple[tuple[float, float], ...], ...] = field(repr=False)
-
-    @override
-    def __repr__(self) -> str:
-        return (
-            f"CommandPolygon(vertices={sum(map(len, self.outlines))}, "
-            f"rings={len(self.outlines)})"
-        )
+    polygon_id: str
+    outlines: tuple[tuple[tuple[float, float], ...], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -481,10 +472,10 @@ class MissionCommand:
 
     name: CommandName
     raw_name: str
-    robot_id: str | None = field(default=None, repr=False)
-    favorite_id: str | None = field(default=None, repr=False)
-    map_id: str | None = field(default=None, repr=False)
-    user_map_version_id: str | None = field(default=None, repr=False)
+    robot_id: str | None = None
+    favorite_id: str | None = None
+    map_id: str | None = None
+    user_map_version_id: str | None = None
     ordered: bool | None = None
     select_all: bool | None = None
     targets: tuple[AreaTarget, ...] | None = None
@@ -493,14 +484,14 @@ class MissionCommand:
     raw_initiator: str | None = None
     event: CommandEventType | None = None
     raw_event: str | None = None
-    map_version_id: str | None = field(default=None, repr=False)
-    command_id: str | None = field(default=None, repr=False)
+    map_version_id: str | None = None
+    command_id: str | None = None
     parameters: MissionParameters | None = None
-    smart_clean_id: str | None = field(default=None, repr=False)
+    smart_clean_id: str | None = None
     smart_clean_modified: SmartCleanModification | int | None = None
-    linked_mission_id: str | None = field(default=None, repr=False)
+    linked_mission_id: str | None = None
     polygons: tuple[CommandPolygon, ...] | None = None
-    tag_ids: frozenset[str] = field(default=frozenset(), repr=False)
+    tag_ids: frozenset[str] = frozenset()
 
     def matches_robot(self, robot_id: str) -> bool:
         """An unscoped command belongs to the robot that reported it."""
@@ -929,14 +920,14 @@ class SelectionIssue:
     """One stale map reference detected before a prepared command is sent."""
 
     kind: SelectionIssueKind
-    map_id: str = field(repr=False)
-    selected_version: MapVersion | None = field(default=None, repr=False)
-    current_version: MapVersion | None = field(default=None, repr=False)
-    selected_user_map_version_id: str | None = field(default=None, repr=False)
-    current_user_map_version_id: str | None = field(default=None, repr=False)
+    map_id: str
+    selected_version: MapVersion | None = None
+    current_version: MapVersion | None = None
+    selected_user_map_version_id: str | None = None
+    current_user_map_version_id: str | None = None
     area_type: AreaType | None = None
-    area_id: str | None = field(default=None, repr=False)
-    area_name: str | None = field(default=None, repr=False)
+    area_id: str | None = None
+    area_name: str | None = None
     selected_policy: AreaPolicy | None = None
     current_policy: AreaPolicy | None = None
 
@@ -955,14 +946,14 @@ class StaleSelectionError(ValueError):
 class PreparedCleaning:
     """A resolved command with its exact wire snapshot and optional schedule."""
 
-    robot: AccountRobot = field(repr=False)
-    command: MissionCommand = field(repr=False)
-    _payload: CommandPayload = field(repr=False, hash=False)
-    smart_map: SmartMap | None = field(default=None, repr=False)
+    robot: AccountRobot
+    command: MissionCommand
+    _payload: CommandPayload = field(hash=False)
+    smart_map: SmartMap | None = None
     areas: tuple[Room | Zone, ...] = ()
     ordered: bool = False
     preferences: CleaningPreferences | None = None
-    schedule: ScheduledCommand | None = field(default=None, repr=False)
+    schedule: ScheduledCommand | None = None
 
     def to_payload(self) -> CommandPayload:
         """Return a fresh request body for the selected transport."""

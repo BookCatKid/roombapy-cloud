@@ -44,10 +44,10 @@ class TeamingTrigger:
     """An area on the primary robot's map that triggers a secondary action."""
 
     kind: AreaType
-    area_id: str = field(repr=False)
-    map_id: str = field(repr=False)
-    name: str | None = field(default=None, compare=False, repr=False)
-    map_name: str | None = field(default=None, compare=False, repr=False)
+    area_id: str
+    map_id: str
+    name: str | None = field(default=None, compare=False)
+    map_name: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -58,10 +58,10 @@ class TeamingConfiguration:
     raw_timing retains the reported value, including unknown spellings.
     """
 
-    primary_robot_id: str = field(repr=False)
-    secondary_robot_id: str = field(repr=False)
+    primary_robot_id: str
+    secondary_robot_id: str
     kind: TeamingType
-    team_id: str | None = field(repr=False)
+    team_id: str | None
     secondary_command: MissionCommand
     cancelled: bool | None
     enabled: bool | None
@@ -466,7 +466,7 @@ def _teaming_status(
 class TeamingState:
     """A robot's latest reported team event, even when it has expired."""
 
-    team_id: str | None = field(repr=False)
+    team_id: str | None
     reported_at: datetime | None
     status: TeamingStatus | None
     raw_state: str | None
@@ -516,7 +516,7 @@ def read_teaming_state(raw: TeamingFields | None) -> TeamingState | None:
 class TeamingMission:
     """A mission number scoped to the robot that ran it."""
 
-    robot_id: str = field(repr=False)
+    robot_id: str
     number: int
 
     def matches[T: MissionReference](
@@ -535,9 +535,9 @@ class TeamingMission:
 class TeamingReport:
     """One team run. A secondary mission may not have started."""
 
-    team_id: str = field(repr=False)
+    team_id: str
     primary: TeamingMission
-    secondary_robot_id: str | None = field(repr=False)
+    secondary_robot_id: str | None
     secondary_number: int | None
     status: TeamingStatus
     raw_state: str

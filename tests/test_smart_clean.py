@@ -225,8 +225,8 @@ class SmartClean(unittest.IsolatedAsyncioTestCase):
             details.last_mission_started_at, datetime.fromtimestamp(0, UTC)
         )
         self.assertEqual(details.last_mission_id, "private-mission")
-        self.assertNotIn("private-mission", repr(favorite))
-        self.assertNotIn("recommendation-key", repr(favorite))
+        self.assertIn("private-mission", repr(favorite))
+        self.assertIn("recommendation-key", repr(favorite))
         with patch("roombapy_cloud.controls.time", return_value=501):
             await self.client.start_favorite(
                 self.robot, favorite, smart_maps=iter(self.maps)

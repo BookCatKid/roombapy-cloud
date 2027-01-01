@@ -1,8 +1,8 @@
 """Read-only surveys referenced by Classic notifications."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
-from typing import NotRequired, TypedDict, override
+from typing import NotRequired, TypedDict
 
 
 class SurveyQuestionKind(StrEnum):
@@ -38,20 +38,16 @@ class SurveyAction:
     kind: SurveyActionKind
     raw_kind: str
     questions: tuple["SurveyQuestion", ...]
-    url: str | None = field(repr=False)
+    url: str | None
 
 
 @dataclass(frozen=True, slots=True)
 class SurveyReference:
     """The same survey can be offered by several distinct events."""
 
-    robot_id: str = field(repr=False)
-    event_id: str = field(repr=False)
-    survey_id: str = field(repr=False)
-
-    @override
-    def __repr__(self) -> str:
-        return "SurveyReference(<redacted>)"
+    robot_id: str
+    event_id: str
+    survey_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,18 +58,18 @@ class SurveyAnswer:
     supply value. Follow actions only when the user chooses this answer.
     """
 
-    answer_id: str = field(repr=False)
+    answer_id: str
     kind: SurveyAnswerKind
     raw_kind: str
-    value: str | None = field(repr=False)
+    value: str | None
     value_id: str | None
     minimum: int | None
     maximum: int | None
-    minimum_text: str | None = field(repr=False)
-    maximum_text: str | None = field(repr=False)
+    minimum_text: str | None
+    maximum_text: str | None
     minimum_text_id: str | None
     maximum_text_id: str | None
-    image_id: str | None = field(repr=False)
+    image_id: str | None
     actions: tuple[SurveyAction, ...]
 
 
@@ -81,15 +77,15 @@ class SurveyAnswer:
 class SurveyQuestion:
     """A top-level or follow-up question. Text IDs are localization keys."""
 
-    question_id: str = field(repr=False)
+    question_id: str
     kind: SurveyQuestionKind
     raw_kind: str
-    value: str = field(repr=False)
+    value: str
     value_id: str | None
-    subtitle: str | None = field(repr=False)
+    subtitle: str | None
     title_id: str | None
     subtitle_id: str | None
-    image_id: str | None = field(repr=False)
+    image_id: str | None
     answers: tuple[SurveyAnswer, ...]
 
 

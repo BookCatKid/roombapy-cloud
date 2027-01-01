@@ -148,7 +148,7 @@ class TimelinePlans(unittest.TestCase):
         if cleaning.command is None or cleaning.command.targets is None:
             self.fail("The original command lost its targets")
         self.assertEqual(cleaning.command.targets[1].area_id, "4")
-        self.assertNotIn("Kitchen", repr(cleaning.area_plan))
+        self.assertIn("Kitchen", repr(cleaning.area_plan))
 
     def test_unversioned_plan_leaves_the_edited_command_in_effect(
         self,

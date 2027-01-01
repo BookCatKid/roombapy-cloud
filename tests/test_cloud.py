@@ -108,8 +108,8 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(record.is_refurbished)
         self.assertIs(record.is_raas, False)
         self.assertIsNone(record.is_smartcare)
-        self.assertNotIn("private", repr(record))
-        self.assertNotIn("mop", repr(record))
+        self.assertIn("private", repr(record))
+        self.assertIn("mop", repr(record))
 
     async def test_registration_rejects_another_robot_without_exposing_identifiers(
         self,
@@ -363,7 +363,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             (kitchen.name, table.name, old.name), ("Kitchen", "Table", None)
         )
-        self.assertNotIn("Kitchen", repr(kitchen))
+        self.assertIn("Kitchen", repr(kitchen))
         (other,) = await client.mission_history(MOP, smart_maps=maps)
         self.assertTrue(all(v.name is None for v in present(other.visits)))
         self.assertTrue(

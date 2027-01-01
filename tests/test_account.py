@@ -239,8 +239,8 @@ class AccountRobots(unittest.TestCase):
         self.assertIs(mop.schedule_type, ScheduleType.MULTIPLE)
         self.assertIs(vacuum.schedule_type, ScheduleType.MULTIPLE_V3)
         self.assertNotIn("discard-me", str(asdict(vacuum)))
-        self.assertNotIn("Upstairs", repr(vacuum))
-        self.assertNotIn("vacuum-test-id", repr(vacuum))
+        self.assertIn("Upstairs", repr(vacuum))
+        self.assertIn("vacuum-test-id", repr(vacuum))
 
     def test_schedule_formats_expose_multiple_start_support(self):
         cases: tuple[tuple[CapabilityFields | None, bool | None], ...] = (

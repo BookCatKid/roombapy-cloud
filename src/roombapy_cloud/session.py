@@ -54,11 +54,11 @@ class LoginResponse(LoginPayload):
 
 @dataclass(frozen=True, slots=True)
 class _Login:
-    cognito_id: str = field(repr=False)
-    inventory: AccountInventory = field(repr=False)
+    cognito_id: str
+    inventory: AccountInventory
     provider: auth.AwsCredentialsProvider = field(repr=False)
     expires_at: datetime
-    groups: dict[str | None, Authorization] = field(repr=False)
+    groups: dict[str | None, Authorization]
     app_cert: str | None = field(repr=False)
 
     def require_robot(self, robot: AccountRobot) -> AccountRobot:

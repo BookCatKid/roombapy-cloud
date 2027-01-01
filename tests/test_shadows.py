@@ -71,7 +71,7 @@ class ShadowSnapshots(unittest.TestCase):
                 "other": MapVersion("other", "v1"),
             },
         )
-        self.assertNotIn("floor", repr(state))
+        self.assertIn("floor", repr(state))
 
     def test_map_type_checks_use_the_source_revision_and_destination_robot(
         self,
@@ -405,7 +405,7 @@ class ShadowSnapshots(unittest.TestCase):
             self.assertEqual(software.update_id, key)
             self.assertIs(software.update_user_initiated, expected)
             self.assertIsNone(software.update_status)
-            self.assertNotIn(key, repr(software))
+            self.assertIn(key, repr(software))
 
     def test_native_software_update_time_is_utc(self):
         snapshot: ShadowSnapshot = {

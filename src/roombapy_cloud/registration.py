@@ -1,6 +1,6 @@
 """Classic robot registration and serial history."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import NotRequired, TypedDict
 
@@ -9,7 +9,7 @@ from .sku import SkuType, classify_sku
 
 @dataclass(frozen=True, slots=True)
 class SerialHistoryEntry:
-    serial_number: str = field(repr=False)
+    serial_number: str
     effective_from: datetime
 
 
@@ -17,8 +17,8 @@ class SerialHistoryEntry:
 class RobotRegistration:
     """Cloud registration for one account robot, with history in service order."""
 
-    robot_id: str = field(repr=False)
-    serial_number: str = field(repr=False)
+    robot_id: str
+    serial_number: str
     sku: str
     first_registered_at: datetime | None
     is_refurbished: bool

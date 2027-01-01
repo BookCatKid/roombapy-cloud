@@ -389,7 +389,7 @@ class ObstacleParsing(unittest.TestCase):
             )
         self.assertEqual(manifest["schema_version"], 1)
 
-    def test_metadata_repr_keeps_ids_position_and_time_out(self):
+    def test_metadata_repr_includes_image_details(self) -> None:
         manifest: dict[str, object] = {
             "schema_version": 1,
             "files": [
@@ -402,13 +402,13 @@ class ObstacleParsing(unittest.TestCase):
         }
         metadata = parse_obstacle_image_metadata(_metadata(manifest))
         text = repr(metadata)
-        for secret in (
+        for detail in (
             "image-1",
             "event-image-1",
             "map-1",
             "1700000000000000",
         ):
-            self.assertNotIn(secret, text)
+            self.assertIn(detail, text)
 
     def test_decrypt_empty_manifest_needs_no_key(self):
         empty = parse_obstacle_bundle(_empty_bundle())

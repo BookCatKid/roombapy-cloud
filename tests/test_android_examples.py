@@ -430,6 +430,28 @@ class AndroidExamples(unittest.TestCase):
                     self.assertEqual(totals.dirt_events, dirt)
                     self.assertEqual(totals.evacuations, evacuations)
 
+    def test_pack_manufacture_and_sensor_counters_across_families(
+        self,
+    ) -> None:
+        with ZipFile(APK) as apk:
+            for family, made, cycles, optical, piezo, oom in (
+                ("san_marino", None, None, None, None, None),
+                ("lewis", None, None, 10, 0, None),
+                ("soho", date(2022, 2, 17), 66, 84, 21, 4),
+                ("sapphire", date(2021, 6, 21), 30, 0, 0, None),
+                ("stingray", date(2019, 11, 25), 5, 0, 0, None),
+                ("topaz", date(2024, 3, 9), 20, 0, 0, 0),
+            ):
+                with self.subTest(family=family):
+                    snapshot = simulated_shadow(apk, family)
+                    hardware = parse_hardware(snapshot)
+                    totals = parse_robot_lifetime(snapshot)
+                    self.assertEqual(hardware.battery_manufactured_on, made)
+                    self.assertEqual(hardware.battery_charge_cycles, cycles)
+                    self.assertEqual(totals.optical_dirt_events, optical)
+                    self.assertEqual(totals.piezo_dirt_events, piezo)
+                    self.assertEqual(totals.out_of_memory_events, oom)
+
     def test_battery_codes_and_board_revisions(self):
         with ZipFile(APK) as apk:
             for family, battery, mobility, navigation in (

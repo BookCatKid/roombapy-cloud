@@ -169,7 +169,32 @@ class _Runtime(TypedDict, total=False):
     sqft: int
 
 
+class _BatteryInfo(TypedDict, total=False):
+    mDate: str
+    cCount: int
+
+
+class _ResetCounters(TypedDict, total=False):
+    nNavRst: int
+    nMobRst: int
+    nOomRst: int
+
+
+class _SwitchCounters(TypedDict, total=False):
+    nBumper: int
+    nClean: int
+    nSpot: int
+    nDock: int
+    nDrops: int
+
+
 class RunCounters(_Runtime, total=False):
+    nOpticalDD: int
+    nPiezoDD: int
+    nWStll: int
+    nMBStll: int
+    nCBump: int
+    nOvertemps: int
     nScrubs: int
     nEvacs: int
 
@@ -181,10 +206,12 @@ class _MissionCounters(TypedDict, total=False):
     nMssnC: int
     nMssnF: int
     aMssnM: int
+    aCycleM: int
 
 
 class _ChargeCounters(TypedDict, total=False):
     nChgOk: int
+    nChgErr: int
     nKnockoffs: int
     nChatters: int
 
@@ -272,6 +299,9 @@ class ReportedFields(
     hwPartsRev: _BoardRevisions
     wifiSwVer: str
     runtimeStats: _Runtime
+    batInfo: _BatteryInfo
+    bbrstinfo: _ResetCounters
+    bbswitch: _SwitchCounters
     bbrun: RunCounters
     bbmssn: _MissionCounters
     bbchg: _ChargeCounters
@@ -1236,7 +1266,12 @@ def parse_services(
 
 @dataclass(frozen=True, slots=True)
 class RobotHardware(_Snapshot):
-    """Hardware revisions and battery type, preserving unrecognized battery codes."""
+    """Reported hardware revisions and battery pack observations.
+
+    battery_manufactured_on and battery_charge_cycles describe the installed
+    pack. A replacement can change both. Neither is a robot lifetime total.
+    Missing observations are None.
+    """
 
     battery_type: BatteryType | str | None
     hardware_revision: int | None
@@ -1248,6 +1283,8 @@ class RobotHardware(_Snapshot):
     navigation_serial_number: str | None = field(repr=False)
     wifi_mac_address: str | None = field(repr=False)
     imu_part_number: str | None
+    battery_manufactured_on: date | None
+    battery_charge_cycles: int | None
 
 
 def parse_hardware(
@@ -1260,6 +1297,7 @@ def parse_hardware(
         code = battery.lower()
         if code in BatteryType:
             battery = BatteryType(code)
+    pack: _BatteryInfo = reported.get("batInfo", {})
     boards: _BoardRevisions = reported.get("hwPartsRev", {})
     hardware = reported.get("hardwareRev")
     mobility = boards.get("mobBrd")
@@ -1272,6 +1310,10 @@ def parse_hardware(
         timestamp=datetime.fromtimestamp(snapshot["timestamp"], UTC),
         shadow_version=snapshot.get("version"),
         battery_type=battery,
+        battery_manufactured_on=_calendar_date(pack["mDate"])
+        if "mDate" in pack
+        else None,
+        battery_charge_cycles=pack.get("cCount"),
         hardware_revision=hardware,
         mobility_board_revision=mobility,
         navigation_board_revision=navigation,
@@ -1698,6 +1740,10 @@ class RobotLifetime:
     Runtime and area can come from a different snapshot than the other counters.
     Outcome counts need not sum to cleaning_jobs. Averages come from the robot.
     Docked hours include time spent on the dock after charging completes.
+    average_cycle_minutes and average_minutes_per_job are separate counters.
+    Optical and piezo readings can overlap. Never sum them into dirt_events.
+    Navigation boots, mobility resets and out-of-memory events are independent
+    observations. They do not attribute a failure to a mission.
     """
 
     robot_id: str | None
@@ -1718,6 +1764,22 @@ class RobotLifetime:
     docked_hours: int | None = None
     dock_knockoffs: int | None = None
     dock_contact_chatter_events: int | None = None
+    optical_dirt_events: int | None = None
+    piezo_dirt_events: int | None = None
+    drive_stalls: int | None = None
+    main_brush_stalls: int | None = None
+    constant_bump_events: int | None = None
+    thermal_protection_events: int | None = None
+    average_cycle_minutes: int | None = None
+    charging_errors: int | None = None
+    navigation_boots: int | None = None
+    mobility_resets: int | None = None
+    out_of_memory_events: int | None = None
+    bumper_presses: int | None = None
+    clean_button_presses: int | None = None
+    spot_button_presses: int | None = None
+    dock_button_presses: int | None = None
+    wheel_drops: int | None = None
     maintenance: Mapping[str, MaintenanceRecord] | None = None
     dock_history: DockHistory | None = None
 
@@ -1810,6 +1872,8 @@ def parse_robot_lifetime(
     current = snapshot["state"]["reported"]
     stats = snapshot if statistics is None else statistics
     reported = stats["state"]["reported"]
+    resets: _ResetCounters = reported.get("bbrstinfo", {})
+    switches: _SwitchCounters = reported.get("bbswitch", {})
     run: RunCounters = reported.get("bbrun", {})
     missions: _MissionCounters = reported.get("bbmssn", {})
     charges: _ChargeCounters = reported.get("bbchg", {})
@@ -1846,6 +1910,22 @@ def parse_robot_lifetime(
         failed_jobs=missions.get("nMssnF"),
         average_minutes_per_job=missions.get("aMssnM"),
         dirt_events=run.get("nScrubs"),
+        optical_dirt_events=run.get("nOpticalDD"),
+        piezo_dirt_events=run.get("nPiezoDD"),
+        drive_stalls=run.get("nWStll"),
+        main_brush_stalls=run.get("nMBStll"),
+        constant_bump_events=run.get("nCBump"),
+        thermal_protection_events=run.get("nOvertemps"),
+        average_cycle_minutes=missions.get("aCycleM"),
+        charging_errors=charges.get("nChgErr"),
+        navigation_boots=resets.get("nNavRst"),
+        mobility_resets=resets.get("nMobRst"),
+        out_of_memory_events=resets.get("nOomRst"),
+        bumper_presses=switches.get("nBumper"),
+        clean_button_presses=switches.get("nClean"),
+        spot_button_presses=switches.get("nSpot"),
+        dock_button_presses=switches.get("nDock"),
+        wheel_drops=switches.get("nDrops"),
         robot_evacuations=run.get("nEvacs"),
         completed_charges=charges.get("nChgOk"),
         average_charge_minutes=docking.get("avgMin"),

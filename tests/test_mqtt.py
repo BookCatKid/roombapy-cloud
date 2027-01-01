@@ -10,7 +10,7 @@ import socket
 import unittest
 from calendar import Day
 from contextlib import aclosing, redirect_stdout
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict, assert_type, cast, override
 from unittest.mock import patch
@@ -437,6 +437,38 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             await self.client.disconnect()
             self.assertIsNone(await waiting)
         self.assertTrue(self.messages.empty())
+
+    async def test_replacement_pack_restarts_only_its_own_cycle_count(
+        self,
+    ) -> None:
+        # Construct a pack change using the Classic battery information fields.
+        self.reported = {
+            "batInfo": {"mDate": "2021-6-21", "cCount": 30},
+            "bbchg": {"nChgOk": 56},
+            "bbchg3": {"nAvail": 194},
+        }
+        async with (
+            asyncio.timeout(8),
+            aclosing(self.client.watch_hardware(self.first)) as updates,
+        ):
+            initial = await anext(updates)
+            self.assertEqual(initial.battery_charge_cycles, 30)
+            pack = {"mDate": "2024-3-9", "cCount": 0}
+            self.reported["batInfo"] = pack
+            await self.publish_shadow_update(
+                {"reported": {"batInfo": pack}}, 2
+            )
+            replacement = await anext(updates)
+            self.assertEqual(replacement.battery_charge_cycles, 0)
+            self.assertEqual(
+                replacement.battery_manufactured_on, date(2024, 3, 9)
+            )
+            self.assertEqual(
+                initial.battery_manufactured_on, date(2021, 6, 21)
+            )
+        totals = await self.client.lifetime(self.first)
+        self.assertEqual(totals.completed_charges, 56)
+        self.assertEqual(totals.dockings, 194)
 
     async def test_identity_keeps_reported_and_sold_as_skus_separate(
         self,

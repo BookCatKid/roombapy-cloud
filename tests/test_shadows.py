@@ -188,6 +188,70 @@ class ShadowSnapshots(unittest.TestCase):
             self.assertIsNone(record.minutes_since_service)
             self.assertIsNone(parse_current_state(snapshot).registration_date)
 
+    def test_sapphire_pack_and_lifetime_counters_are_independent(self) -> None:
+        # Selected fields from the Classic 7.18 Sapphire simulator.
+        current = reported_snapshot(
+            {
+                "batInfo": {"mDate": "2021-6-21", "cCount": 30},
+                "runtimeStats": {"hr": 39, "min": 9},
+            }
+        )
+        stats = reported_snapshot(
+            {
+                "bbrun": {"nMBStll": 495, "nWStll": 0, "nOvertemps": 0},
+                "bbmssn": {"aCycleM": 42, "aMssnM": 57},
+                "bbchg": {"nChgOk": 56, "nChgErr": 0},
+                "bbchg3": {"nAvail": 194},
+                "bbrstinfo": {"nNavRst": 43, "nMobRst": 39},
+                "bbswitch": {
+                    "nBumper": 43367,
+                    "nClean": 136,
+                    "nDrops": 909,
+                    "nDock": 0,
+                    "nSpot": 0,
+                },
+            }
+        )
+        hardware = parse_hardware(current)
+        self.assertEqual(hardware.battery_manufactured_on, date(2021, 6, 21))
+        self.assertEqual(hardware.battery_charge_cycles, 30)
+        totals = parse_robot_lifetime(current, statistics=stats)
+        self.assertEqual(totals.average_cycle_minutes, 42)
+        self.assertEqual(totals.average_minutes_per_job, 57)
+        self.assertEqual(totals.completed_charges, 56)
+        self.assertEqual(totals.charging_errors, 0)
+        self.assertEqual(totals.dockings, 194)
+        self.assertEqual(totals.main_brush_stalls, 495)
+        self.assertEqual(totals.drive_stalls, 0)
+        self.assertEqual(totals.thermal_protection_events, 0)
+        self.assertEqual(totals.navigation_boots, 43)
+        self.assertEqual(totals.mobility_resets, 39)
+        self.assertIsNone(totals.out_of_memory_events)
+        self.assertEqual(totals.bumper_presses, 43367)
+        self.assertEqual(totals.wheel_drops, 909)
+        self.assertEqual(totals.clean_button_presses, 136)
+        self.assertEqual(totals.spot_button_presses, 0)
+        self.assertEqual(totals.dock_button_presses, 0)
+
+    def test_soho_dirt_counters_do_not_replace_the_aggregate(self) -> None:
+        snapshot = reported_snapshot(
+            {
+                "bbrun": {
+                    "nScrubs": 111,
+                    "nOpticalDD": 84,
+                    "nPiezoDD": 21,
+                    "nCBump": 2,
+                },
+                "bbrstinfo": {"nOomRst": 4},
+            }
+        )
+        totals = parse_unnamed_shadow(snapshot).lifetime
+        self.assertEqual(totals.dirt_events, 111)
+        self.assertEqual(totals.optical_dirt_events, 84)
+        self.assertEqual(totals.piezo_dirt_events, 21)
+        self.assertEqual(totals.constant_bump_events, 2)
+        self.assertEqual(totals.out_of_memory_events, 4)
+
     def test_unnamed_lifetime_zero_and_missing_measurements(self):
         reported: ReportedFields = {
             "bbrun": {"hr": 0, "min": 0, "nScrubs": 0},

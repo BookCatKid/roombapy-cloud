@@ -27,6 +27,7 @@ from roombapy_cloud import (
 from roombapy_cloud.commands import AreaType
 from roombapy_cloud.geometry import (
     CoverageMode,
+    DebrisType,
     EscapeEventType,
     EscapeFields,
     FloorGeometry,
@@ -262,6 +263,7 @@ class SpatialMaps(unittest.TestCase):
     def test_empty_event_layers_are_distinct_from_missing_layers(self):
         body = document()
         missing = self.parse(body)
+        self.assertIsNone(missing.visual_debris)
         self.assertIsNone(missing.hazards)
         self.assertIsNone(missing.escape_events)
         self.assertIsNone(missing.ride_up_poses)
@@ -983,6 +985,42 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
         }
         (current,) = await self.client.robots(refresh=True)
         return current
+
+    async def test_visual_debris_on_a_mission_revision(self) -> None:
+        # Constructed from Classic VisualDebrisDecoder.
+        item = self.body["maps"][0]
+        item["map_header"]["nmssn"] = 42
+        item["layers"] = [
+            {
+                "layer_type": "visual_debris",
+                "detections": [
+                    {
+                        "id": "speck",
+                        "geometry": {
+                            "type": "polygon2d",
+                            "coordinates": [[[0, 0], [2, 0], [0, 1], [0, 0]]],
+                        },
+                        "classifications": [
+                            {"type": "dry_debris", "score": 87}
+                        ],
+                    }
+                ],
+            }
+        ]
+        geometry = await self.client.map_geometry(
+            self.robot, MapVersion("floor", "revision")
+        )
+        (detection,) = present(geometry.visual_debris)
+        self.assertEqual(detection.detection_id, "speck")
+        self.assertEqual(detection.polygon.area, 1)
+        (classification,) = detection.classifications
+        self.assertIs(classification.kind, DebrisType.DRY_DEBRIS)
+        self.assertEqual(classification.score, 87)
+        self.assertIsNone(geometry.dirt_points)
+        self.assertIs(
+            geometry.run_layers.visual_debris, geometry.visual_debris
+        )
+        self.assertNotIn("speck", repr(detection))
 
     async def test_mapped_events_keep_identity_and_order_on_one_revision(self):
         event: EscapeFields = {"event": "start_stuck", "pose": [-8.25, 2, 0]}

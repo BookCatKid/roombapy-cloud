@@ -99,6 +99,27 @@ class MapHazard:
     polygon: MapPolygon
 
 
+class DebrisType(StrEnum):
+    DRY_DEBRIS = "dry_debris"
+
+
+@dataclass(frozen=True, slots=True)
+class DebrisClassification:
+    """Reported classification and its score from 0 to 100."""
+
+    kind: DebrisType
+    score: int
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class VisualDebris:
+    """One visual detection, independent of dirt sensor samples."""
+
+    detection_id: str
+    polygon: MapPolygon
+    classifications: tuple[DebrisClassification, ...]
+
+
 class EscapeEventType(StrEnum):
     BRUSH_STALL = "brush_stall_detected"
     SIDE_BRUSH_STALL = "side_brush_stall_detected"
@@ -242,6 +263,7 @@ class MapRunLayers:
     multipass_dirt_points: MapPointLayer | None = field(repr=False)
     clutter: tuple[MapPolygon, ...] | None = field(repr=False)
     hazards: tuple[MapHazard, ...] | None = field(repr=False)
+    visual_debris: tuple[VisualDebris, ...] | None = field(repr=False)
     escape_events: tuple[MapEscapeEvent, ...] | None = field(repr=False)
     ride_up_poses: tuple[MapPose, ...] | None = field(repr=False)
     frontiers: tuple[tuple[MapPoint, ...], ...] | None = field(repr=False)
@@ -286,6 +308,7 @@ class MapGeometry:
     multipass_dirt_points: MapPointLayer | None = field(repr=False)
     clutter: tuple[MapPolygon, ...] | None = field(repr=False)
     hazards: tuple[MapHazard, ...] | None = field(repr=False)
+    visual_debris: tuple[VisualDebris, ...] | None = field(repr=False)
     escape_events: tuple[MapEscapeEvent, ...] | None = field(repr=False)
     ride_up_poses: tuple[MapPose, ...] | None = field(repr=False)
     frontiers: tuple[tuple[MapPoint, ...], ...] | None = field(repr=False)
@@ -339,6 +362,7 @@ class MapGeometry:
             multipass_dirt_points=self.multipass_dirt_points,
             clutter=self.clutter,
             hazards=self.hazards,
+            visual_debris=self.visual_debris,
             escape_events=self.escape_events,
             ride_up_poses=self.ride_up_poses,
             frontiers=self.frontiers,
@@ -455,15 +479,26 @@ class _FrontierGeometry(TypedDict):
     ids: list[list[str]]
 
 
-class _HazardGeometry(TypedDict):
-    type: Literal["polygon2d"]
+class _InlinePolygon(TypedDict):
+    type: str
     coordinates: _Rings
 
 
 class HazardFields(TypedDict):
     id: str
     ml_event_id: str
-    geometry: _HazardGeometry
+    geometry: _InlinePolygon
+
+
+class _Classification(TypedDict):
+    type: str
+    score: int
+
+
+class _Detection(TypedDict):
+    id: str
+    geometry: _InlinePolygon
+    classifications: list[_Classification]
 
 
 class EscapeFields(TypedDict):
@@ -495,6 +530,7 @@ type _LayerGeometry = (
 class LayerFields(TypedDict):
     layer_type: str
     geometry: NotRequired[_LayerGeometry]
+    detections: NotRequired[list[_Detection]]
     list: NotRequired[list[HazardFields]]
 
 
@@ -641,6 +677,42 @@ def _layer(
     return layer["geometry"]
 
 
+def _detection_polygon(geometry: _InlinePolygon) -> MapPolygon:
+    if geometry["type"] != "polygon2d":
+        raise ValueError("Expected a detection polygon")
+    return _inline_polygon(geometry["coordinates"])
+
+
+def _visual_debris(
+    layers: Mapping[str, LayerFields],
+) -> tuple[VisualDebris, ...] | None:
+    if "visual_debris" not in layers:
+        return None
+    layer = layers["visual_debris"]
+    if "detections" not in layer or not layer["detections"]:
+        raise ValueError("Expected visual debris detections")
+    detections: list[VisualDebris] = []
+    for row in layer["detections"]:
+        if not row["classifications"]:
+            raise ValueError("Expected debris classifications")
+        classifications: list[DebrisClassification] = []
+        for entry in row["classifications"]:
+            score = entry["score"]
+            if not 0 <= score <= 100:
+                raise ValueError("Invalid debris classification score")
+            classifications.append(
+                DebrisClassification(DebrisType(entry["type"]), score)
+            )
+        detections.append(
+            VisualDebris(
+                _identifier(row["id"]),
+                _detection_polygon(row["geometry"]),
+                tuple(classifications),
+            )
+        )
+    return tuple(detections)
+
+
 def _hazards(
     layers: Mapping[str, LayerFields],
 ) -> tuple[MapHazard, ...] | None:
@@ -649,20 +721,14 @@ def _hazards(
     layer = layers["hazards"]
     if "list" not in layer:
         raise TypeError("Expected a hazard array")
-    rows = layer["list"]
-    hazards: list[MapHazard] = []
-    for row in rows:
-        geometry = row["geometry"]
-        if geometry["type"] != "polygon2d":
-            raise ValueError("Expected a hazard polygon")
-        hazards.append(
-            MapHazard(
-                _identifier(row["id"]),
-                _identifier(row["ml_event_id"]),
-                _inline_polygon(geometry["coordinates"]),
-            )
+    return tuple(
+        MapHazard(
+            _identifier(row["id"]),
+            _identifier(row["ml_event_id"]),
+            _detection_polygon(row["geometry"]),
         )
-    return tuple(hazards)
+        for row in layer["list"]
+    )
 
 
 def _compact_pose(values: list[float]) -> MapPose:
@@ -914,6 +980,7 @@ def parse_map_geometry(
         multipass_dirt_points=_point_layer(layers, "multipass_dirt"),
         clutter=_polygon_layer(layers, "clutter"),
         hazards=_hazards(layers),
+        visual_debris=_visual_debris(layers),
         escape_events=_escape_events(layers),
         ride_up_poses=_ride_up_poses(layers),
         frontiers=_frontiers(layers, points),

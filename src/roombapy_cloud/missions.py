@@ -12,6 +12,7 @@ from typing import (
     Required,
     Self,
     TypedDict,
+    override,
 )
 
 from .commands import (
@@ -595,9 +596,9 @@ class Mission(_FinishedEvents):
     error_code: int | None
     flags: MissionFlag
     initiator: MissionInitiator
-    raw_initiator: str = field(repr=False)
+    raw_initiator: str
     outcome: MissionOutcome
-    outcome_code: str = field(repr=False)
+    outcome_code: str
     area_sqft: int | None
     dirt_events: int | None
     recharges: int | None
@@ -810,7 +811,7 @@ class TimelineEvent:
     """A current or planned event. Planned events may have no start time."""
 
     kind: IntervalKind | TimelineMarker
-    raw_kind: str = field(repr=False, kw_only=True)
+    raw_kind: str = field(kw_only=True)
     started_at: datetime | None
     version: MapVersion | None = None
     area_id: str | None = None
@@ -2051,6 +2052,10 @@ class HistoricalNames:
     by_version: dict[MapVersion, _AreaNames] = field(
         default_factory=dict, repr=False
     )
+
+    @override
+    def __repr__(self) -> str:
+        return f"HistoricalNames(revisions={len(self.by_version)})"
 
     def add(self, floor: "MapGeometry") -> None:
         names: _AreaNames = {

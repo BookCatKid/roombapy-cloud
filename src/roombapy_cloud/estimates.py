@@ -44,7 +44,7 @@ class AreaPreview:
     area: Room | Zone
     estimated_minutes: int | None
     confidence: EstimateConfidence | str | None
-    available_estimates: tuple[TimeEstimate, ...] = field(repr=False)
+    available_estimates: tuple[TimeEstimate, ...]
 
 
 @dataclass(frozen=True, slots=True)

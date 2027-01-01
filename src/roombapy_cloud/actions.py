@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Self
+from typing import Self, override
 
 from .account import AccountRobot
 from .commands import PreparedCleaning
@@ -205,10 +205,17 @@ class RobotActions:
     """
 
     robot_id: str = field(repr=False)
-    actions: MappingProxyType[Action, ActionAvailability] = field(repr=False)
+    actions: MappingProxyType[Action, ActionAvailability]
     state: CurrentState | None = field(repr=False)
     settings: RobotSettings | None = field(repr=False)
     parts: tuple[PartLife, ...] = ()
+
+    @override
+    def __repr__(self) -> str:
+        return (
+            f"RobotActions(available={self.available!r}, "
+            f"child_lock={self.child_lock}, parts={len(self.parts)})"
+        )
 
     @property
     def child_lock(self) -> bool | None:

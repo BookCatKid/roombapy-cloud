@@ -6,7 +6,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, time
 from enum import IntEnum, StrEnum
-from typing import NotRequired, Protocol, Self, TypedDict, final
+from typing import NotRequired, Protocol, Self, TypedDict, final, override
 
 from .account import AccountRobot
 from .maps import (
@@ -463,6 +463,13 @@ class CommandPolygon:
     polygon_id: str = field(repr=False)
     outlines: tuple[tuple[tuple[float, float], ...], ...] = field(repr=False)
 
+    @override
+    def __repr__(self) -> str:
+        return (
+            f"CommandPolygon(vertices={sum(map(len, self.outlines))}, "
+            f"rings={len(self.outlines)})"
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class MissionCommand:
@@ -473,7 +480,7 @@ class MissionCommand:
     """
 
     name: CommandName
-    raw_name: str = field(repr=False)
+    raw_name: str
     robot_id: str | None = field(default=None, repr=False)
     favorite_id: str | None = field(default=None, repr=False)
     map_id: str | None = field(default=None, repr=False)
@@ -483,9 +490,9 @@ class MissionCommand:
     targets: tuple[AreaTarget, ...] | None = None
     timestamp: datetime | None = None
     initiator: MissionInitiator | None = None
-    raw_initiator: str | None = field(default=None, repr=False)
+    raw_initiator: str | None = None
     event: CommandEventType | None = None
-    raw_event: str | None = field(default=None, repr=False)
+    raw_event: str | None = None
     map_version_id: str | None = field(default=None, repr=False)
     command_id: str | None = field(default=None, repr=False)
     parameters: MissionParameters | None = None

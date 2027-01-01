@@ -120,6 +120,10 @@ class Notifications(unittest.TestCase):
         self.assertEqual(first_notice.category_id, "category")
         self.assertEqual(first_notice.content[0].text_id, "body")
         self.assertEqual(first_notice.content[0].display_order, 0)
+        self.assertIn("raw_kind='Future'", repr(first_notice))
+        self.assertIn(
+            "NotificationContent(display_order=0)", repr(first_notice)
+        )
         self.assertNotIn("private", repr(items))
 
     def test_schedule_selects_highest_scores_across_rooms_without_shifting_local_time(

@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import Enum, StrEnum
 from types import MappingProxyType
-from typing import NotRequired, TypedDict
+from typing import NotRequired, TypedDict, override
 
 from .durations import (
     DurationEstimate,
@@ -175,6 +175,10 @@ class MapVersion:
     map_id: str = field(repr=False)
     version_id: str = field(repr=False)
 
+    @override
+    def __repr__(self) -> str:
+        return "MapVersion(<redacted>)"
+
 
 @dataclass(frozen=True, slots=True)
 class MapEstimate:
@@ -228,6 +232,15 @@ class SmartMap:
     ) -> "Zone":
         """Select a cleaning zone by its unique, exact name on this map."""
         return resolve_zone((self,), name, floor=self, preferences=preferences)
+
+    @override
+    def __repr__(self) -> str:
+        rooms = None if self.rooms is None else len(self.rooms)
+        zones = None if self.zones is None else len(self.zones)
+        return (
+            f"SmartMap(state={self.state!r}, rooms={rooms}, zones={zones}, "
+            f"reported_learning_percent={self.reported_learning_percent})"
+        )
 
     @property
     def is_customized(self) -> bool:

@@ -23,12 +23,12 @@ class _AccountInfo(TypedDict):
     signatureTimestamp: int | str
 
 
-@dataclass(frozen=True, slots=True, repr=False)
+@dataclass(frozen=True, slots=True)
 class GigyaIdentity:
     """Fresh account identity from the provider's accounts.getAccountInfo result."""
 
-    uid: str
-    signature: str
+    uid: str = field(repr=False)
+    signature: str = field(repr=False)
     timestamp: int
 
     @classmethod
@@ -57,13 +57,13 @@ class AppInfo:
     device_id: str | None = field(default=None, repr=False)
 
 
-@dataclass(slots=True, repr=False)
+@dataclass(slots=True)
 class ClassicLogin:
-    http: httpx.AsyncClient
-    gateway: str
+    http: httpx.AsyncClient = field(repr=False)
+    gateway: str = field(repr=False)
     app: AppInfo
-    get_identity: Callable[[], Awaitable[GigyaIdentity]]
-    _uid: str | None = field(default=None, init=False)
+    get_identity: Callable[[], Awaitable[GigyaIdentity]] = field(repr=False)
+    _uid: str | None = field(default=None, init=False, repr=False)
 
     async def __call__(self) -> LoginResponse:
         url = gateway_url(self.gateway, "v2/login")

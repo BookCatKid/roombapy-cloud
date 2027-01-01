@@ -430,7 +430,7 @@ class EvacuationReport:
     dock_version: str
     robot_id: str = field(repr=False)
     initiator: MissionInitiator
-    raw_initiator: str = field(repr=False)
+    raw_initiator: str
     mission_number: int | None
     dock_state: DockState | int
     reported_at: datetime

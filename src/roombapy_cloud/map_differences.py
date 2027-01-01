@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from itertools import pairwise
+from typing import override
 
 from .geometry import MapFloor, MapPoint, MapPolygon
 
@@ -37,11 +38,21 @@ class MapAreaChanges:
     not affect the comparison.
     """
 
-    added: tuple[str, ...] = field(repr=False)
-    removed: tuple[str, ...] = field(repr=False)
-    names_changed: tuple[str, ...] = field(repr=False)
-    outlines_changed: tuple[str, ...] = field(repr=False)
-    unchanged: tuple[str, ...] = field(repr=False)
+    added: tuple[str, ...]
+    removed: tuple[str, ...]
+    names_changed: tuple[str, ...]
+    outlines_changed: tuple[str, ...]
+    unchanged: tuple[str, ...]
+
+    @override
+    def __repr__(self) -> str:
+        return (
+            f"MapAreaChanges(added={len(self.added)}, "
+            f"removed={len(self.removed)}, "
+            f"names_changed={len(self.names_changed)}, "
+            f"outlines_changed={len(self.outlines_changed)}, "
+            f"unchanged={len(self.unchanged)})"
+        )
 
 
 def _compare_areas(

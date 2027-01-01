@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TypedDict
 
 import awscrt.io as io
@@ -30,14 +30,14 @@ class BrokerToken(TypedDict):
     expires: int
 
 
-@dataclass(frozen=True, slots=True, repr=False)
+@dataclass(frozen=True, slots=True)
 class Authorization:
-    client_id: str
-    name: str
-    signature: str
-    token: str
+    client_id: str = field(repr=False)
+    name: str = field(repr=False)
+    signature: str = field(repr=False)
+    token: str = field(repr=False)
     expires: int
-    devices: frozenset[str]
+    devices: frozenset[str] = field(repr=False)
     serves_account: bool
 
 

@@ -49,7 +49,7 @@ class RenderedMissionMap:
     max_width: int
     max_height: int
     image: bytes = field(repr=False)
-    rendered_layers: tuple[str, ...] = field(repr=False)
+    rendered_layers: tuple[str, ...]
     wifi_bad_regions: int | None = None
     wifi_legend_metadata: Mapping[str, object] | None = field(
         default=None, repr=False
@@ -76,7 +76,7 @@ class MissedArea:
     kind: AreaType
     area_id: str = field(repr=False)
     name: str | None = field(repr=False)
-    polygon: MapPolygon | None = field(repr=False)
+    polygon: MapPolygon | None
     visits: tuple[RoomVisit | ZoneVisit, ...] = field(repr=False)
 
     @property
@@ -96,8 +96,8 @@ class MissionRunMap:
     """
 
     association: MissionMapAssociation
-    floor: MapFloor = field(repr=False)
-    run: MapRunLayers | None = field(repr=False)
+    floor: MapFloor
+    run: MapRunLayers | None
     missed_areas: tuple[MissedArea, ...] | None = field(repr=False)
 
 
@@ -229,9 +229,9 @@ class MissionMapRevision:
     """
 
     version: MapVersion = field(repr=False)
-    geometry: MapGeometry | None = field(repr=False)
+    geometry: MapGeometry | None
     status_code: int | None = None
-    run: MissionRunMap | None = field(default=None, repr=False)
+    run: MissionRunMap | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -249,12 +249,12 @@ class MissionMap:
     static_map_id: str | None = field(repr=False)
     requested_static_map_id: str | None = field(repr=False)
     static_v4_map_ids: tuple[str, ...] | None = field(repr=False)
-    revisions: tuple[MissionMapRevision, ...] | None = field(repr=False)
-    geometry: MapGeometry | None = field(repr=False)
-    rendered: RenderedMissionMap | None = field(repr=False)
+    revisions: tuple[MissionMapRevision, ...] | None
+    geometry: MapGeometry | None
+    rendered: RenderedMissionMap | None
     map_id: str | None = field(default=None, repr=False)
     status_code: int | None = None
-    run: MissionRunMap | None = field(default=None, repr=False)
+    run: MissionRunMap | None = None
 
     @property
     def runs(self) -> tuple[MissionRunMap, ...]:

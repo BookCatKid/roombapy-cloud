@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import NotRequired, TypedDict
+from typing import NotRequired, TypedDict, override
 
 
 class SurveyQuestionKind(StrEnum):
@@ -36,18 +36,22 @@ class SurveyAction:
     """Follow-up questions or a link. Reading an action never opens it."""
 
     kind: SurveyActionKind
-    raw_kind: str = field(repr=False)
+    raw_kind: str
     questions: tuple["SurveyQuestion", ...]
     url: str | None = field(repr=False)
 
 
-@dataclass(frozen=True, slots=True, repr=False)
+@dataclass(frozen=True, slots=True)
 class SurveyReference:
     """The same survey can be offered by several distinct events."""
 
-    robot_id: str
-    event_id: str
-    survey_id: str
+    robot_id: str = field(repr=False)
+    event_id: str = field(repr=False)
+    survey_id: str = field(repr=False)
+
+    @override
+    def __repr__(self) -> str:
+        return "SurveyReference(<redacted>)"
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +64,7 @@ class SurveyAnswer:
 
     answer_id: str = field(repr=False)
     kind: SurveyAnswerKind
-    raw_kind: str = field(repr=False)
+    raw_kind: str
     value: str | None = field(repr=False)
     value_id: str | None
     minimum: int | None
@@ -79,7 +83,7 @@ class SurveyQuestion:
 
     question_id: str = field(repr=False)
     kind: SurveyQuestionKind
-    raw_kind: str = field(repr=False)
+    raw_kind: str
     value: str = field(repr=False)
     value_id: str | None
     subtitle: str | None = field(repr=False)

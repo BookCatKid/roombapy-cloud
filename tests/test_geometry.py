@@ -261,6 +261,7 @@ class SpatialMaps(unittest.TestCase):
         missing = self.parse(body)
         self.assertIsNone(missing.added_spaces)
         self.assertIsNone(missing.visual_debris)
+        self.assertIn("hazards=None", repr(missing))
         self.assertIsNone(missing.hazards)
         self.assertIsNone(missing.escape_events)
         self.assertIsNone(missing.ride_up_poses)
@@ -276,6 +277,7 @@ class SpatialMaps(unittest.TestCase):
             },
         ]
         empty = self.parse(body)
+        self.assertIn("hazards=0", repr(empty.run_layers))
         self.assertEqual(empty.hazards, ())
         self.assertEqual(empty.escape_events, ())
         self.assertEqual(empty.ride_up_poses, ())
@@ -420,6 +422,8 @@ class SpatialMaps(unittest.TestCase):
         self.assertIs(wood.floor_type, FloorType.WOOD_OR_PARQUET)
         first, second = wood.polygons
         self.assertEqual(tuple(map(len, first.outlines)), (4, 3))
+        self.assertEqual(repr(first), "MapPolygon(vertices=7, holes=1)")
+        self.assertIn("polygons=2", repr(wood))
         self.assertEqual(first.outlines[1][1], MapPoint(1, 2))
         self.assertEqual(second.outlines[0][0], MapPoint(6, 0))
         self.assertEqual(future.floor_type, "future_material")
@@ -1052,6 +1056,7 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(
             geometry.run_layers.visual_debris, geometry.visual_debris
         )
+        self.assertIn("score=87", repr(detection))
         self.assertNotIn("speck", repr(detection))
 
     async def test_mapped_events_keep_identity_and_order_on_one_revision(self):
@@ -1102,6 +1107,11 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stuck.pose, MapPose(MapPoint(-8.25, 2), 0))
         self.assertEqual(future.kind, "future")
         self.assertEqual(floor.ride_up_poses, (MapPose(MapPoint(0, 1), -0.5),))
+        self.assertEqual(
+            repr(first), "MapHazard(polygon=MapPolygon(vertices=3, holes=0))"
+        )
+        self.assertIn("escape_events=3", repr(floor))
+        self.assertNotIn("object at 0x", repr((first, stuck.pose)))
         self.assertNotIn("private", repr((floor, first, second)))
         self.assertNotIn("-8.25", repr(stuck))
         self.assertEqual(len(self.paths), 1)

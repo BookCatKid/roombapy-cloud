@@ -13,7 +13,7 @@ class RoomScore:
     """A score from zero to one, or None for an unknown reading."""
 
     room_id: str
-    name: str | None
+    name: str | None = field(repr=False)
     score: float | None
     updated_at: datetime
     updated_by: str = field(repr=False)
@@ -37,7 +37,7 @@ class MapScores:
 
 @dataclass(frozen=True, slots=True)
 class CleanScoreError:
-    map_id: str
+    map_id: str = field(repr=False)
     code: int
     description: str = field(repr=False)
 

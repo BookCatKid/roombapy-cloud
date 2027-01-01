@@ -80,18 +80,18 @@ class ScheduleRecommendation:
     suggestions: tuple[RecommendedCleaning, ...]
 
 
-@dataclass(frozen=True, slots=True, repr=False)
+@dataclass(frozen=True, slots=True)
 class NotificationContent:
     """One content block. Text and resource IDs can be supplied independently."""
 
     display_order: int | None
-    text: str | None
-    text_id: str | None
-    html: str | None
-    html_id: str | None
-    image_id: str | None
-    webview_url: str | None
-    script_id: str | None
+    text: str | None = field(repr=False)
+    text_id: str | None = field(repr=False)
+    html: str | None = field(repr=False)
+    html_id: str | None = field(repr=False)
+    image_id: str | None = field(repr=False)
+    webview_url: str | None = field(repr=False)
+    script_id: str | None = field(repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,7 +102,7 @@ class Notification:
     event_id: str = field(repr=False)
     object_id: str | None = field(repr=False)
     kind: NotificationKind
-    raw_kind: str = field(repr=False)
+    raw_kind: str
     flags: NotificationFlag
     starts_at: datetime
     ends_at: datetime | None
@@ -115,12 +115,12 @@ class Notification:
     headline: str | None = field(repr=False)
     headline_id: str | None = field(repr=False)
     action_type: NotificationAction | None
-    raw_action_type: str | None = field(repr=False)
-    content: tuple[NotificationContent, ...] = field(repr=False)
+    raw_action_type: str | None
+    content: tuple[NotificationContent, ...]
     schedule_recommendation: ScheduleRecommendation | None = field(
         default=None, repr=False
     )
-    surveys: tuple[SurveyReference, ...] = field(default=(), repr=False)
+    surveys: tuple[SurveyReference, ...] = ()
 
     @property
     def is_read(self) -> bool:

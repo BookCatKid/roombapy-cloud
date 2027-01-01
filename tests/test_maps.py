@@ -55,6 +55,8 @@ class SmartMaps(unittest.TestCase):
         )
         self.assertEqual(Room(floor, "2").name, "Office")
         self.assertEqual(floor.zone("Office").area_id, "1")
+        self.assertIn("rooms=2, zones=1", repr(floor))
+        self.assertNotIn("Office", repr(floor))
         self.assertNotIn("Office", repr(floor.zone("Office")))
 
     def test_floor_and_area_names_are_scoped_to_the_selected_robot_and_floor(

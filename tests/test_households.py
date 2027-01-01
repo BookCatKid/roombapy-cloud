@@ -89,6 +89,8 @@ class HouseholdSchedules(unittest.TestCase):
         self.assertEqual(second.robot_ids, first.robot_ids)
         self.assertNotEqual(first.household_id, second.household_id)
         self.assertEqual(empty.robot_ids, ())
+        self.assertEqual(repr(first), "Household(robots=1)")
+        self.assertEqual(repr(empty), "Household(robots=0)")
         self.assertNotIn("Private home", repr(first))
         self.assertEqual(parse_households([]), [])
 

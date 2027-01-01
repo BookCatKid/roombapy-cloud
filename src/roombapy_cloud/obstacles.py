@@ -12,7 +12,7 @@ from enum import StrEnum
 from io import BytesIO
 from math import isfinite
 from types import MappingProxyType
-from typing import cast
+from typing import cast, override
 
 from cryptography.hazmat.primitives import padding as symmetric_padding
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -62,6 +62,10 @@ class ObstaclePose:
     y: float
     theta: float
 
+    @override
+    def __repr__(self) -> str:
+        return "ObstaclePose(<redacted>)"
+
 
 @dataclass(frozen=True, slots=True)
 class ObstacleBoundingBox:
@@ -100,7 +104,7 @@ class ObstacleFile:
 
     name: str = field(repr=False)
     file_type: ObstacleFileType
-    raw_file_type: str = field(repr=False)
+    raw_file_type: str
     image: ObstacleImage | None = field(default=None, repr=False)
     bundle_id: str | None = field(default=None, repr=False)
     association_id: str | None = field(default=None, repr=False)
@@ -111,8 +115,15 @@ class ObstacleManifest:
     """Classic secure-data manifest, including unknown file categories."""
 
     schema_version: int
-    files: tuple[ObstacleFile, ...] = field(repr=False)
+    files: tuple[ObstacleFile, ...]
     error: str | None = field(default=None, repr=False)
+
+    @override
+    def __repr__(self) -> str:
+        return (
+            f"ObstacleManifest(schema_version={self.schema_version}, "
+            f"files={len(self.files)}, images={len(self.images)})"
+        )
 
     @property
     def images(self) -> tuple[ObstacleImage, ...]:
@@ -130,9 +141,9 @@ class ObstacleImageMetadata:
     """The mission image metadata response from Classic."""
 
     manifest: ObstacleManifest
-    created_at: datetime = field(repr=False)
+    created_at: datetime
     approval_status: ObstacleApprovalStatus | None
-    raw_approval_status: str | None = field(repr=False)
+    raw_approval_status: str | None
 
     @property
     def review_expires_at(self) -> datetime:
@@ -174,6 +185,10 @@ class DecodedObstacleImage:
 
     image_id: str = field(repr=False)
     data: bytes = field(repr=False)
+
+    @override
+    def __repr__(self) -> str:
+        return f"DecodedObstacleImage(bytes={len(self.data)})"
 
 
 @dataclass(frozen=True, slots=True)

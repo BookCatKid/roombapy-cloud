@@ -10,7 +10,7 @@ from collections.abc import (
     Generator,
 )
 from contextlib import ExitStack, aclosing, asynccontextmanager, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from time import time
@@ -52,14 +52,14 @@ class LoginResponse(LoginPayload):
     connection_tokens: NotRequired[list[BrokerToken]]
 
 
-@dataclass(frozen=True, slots=True, repr=False)
+@dataclass(frozen=True, slots=True)
 class _Login:
-    cognito_id: str
-    inventory: AccountInventory
-    provider: auth.AwsCredentialsProvider
+    cognito_id: str = field(repr=False)
+    inventory: AccountInventory = field(repr=False)
+    provider: auth.AwsCredentialsProvider = field(repr=False)
     expires_at: datetime
-    groups: dict[str | None, Authorization]
-    app_cert: str | None
+    groups: dict[str | None, Authorization] = field(repr=False)
+    app_cert: str | None = field(repr=False)
 
     def require_robot(self, robot: AccountRobot) -> AccountRobot:
         current = self.inventory.current_robot(robot)

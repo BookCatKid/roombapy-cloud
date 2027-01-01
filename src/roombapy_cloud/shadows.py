@@ -448,7 +448,7 @@ class MissionStatus:
     mission_id: str | None = field(repr=False)
     mission_minutes: int | None
     initiator: MissionInitiator | None
-    raw_initiator: str | None = field(repr=False)
+    raw_initiator: str | None
     operating_mode: OperatingMode | None = None
     started_at: datetime | None = None
     expires_at: datetime | None = None

@@ -5,7 +5,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, time
 from types import MappingProxyType
-from typing import NotRequired, TypedDict
+from typing import NotRequired, TypedDict, override
 
 from .commands import CommandParameters, read_parameters
 from .favorites import Favorite, saved_favorite_id
@@ -26,6 +26,10 @@ class Household:
     household_id: str = field(repr=False)
     name: str = field(repr=False)
     robot_ids: tuple[str, ...] = field(repr=False)
+
+    @override
+    def __repr__(self) -> str:
+        return f"Household(robots={len(self.robot_ids)})"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

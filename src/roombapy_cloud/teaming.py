@@ -66,7 +66,7 @@ class TeamingConfiguration:
     cancelled: bool | None
     enabled: bool | None
     timing: TeamingTime | None
-    raw_timing: str | None = field(repr=False)
+    raw_timing: str | None
     ignore_primary_failure: bool | None
     days: frozenset[Day] | None
     local_time: time | None
@@ -469,7 +469,7 @@ class TeamingState:
     team_id: str | None = field(repr=False)
     reported_at: datetime | None
     status: TeamingStatus | None
-    raw_state: str | None = field(repr=False)
+    raw_state: str | None
     details: tuple[TeamingDetail, ...]
 
     def in_progress_at(self, instant: datetime) -> bool | None:
@@ -540,7 +540,7 @@ class TeamingReport:
     secondary_robot_id: str | None = field(repr=False)
     secondary_number: int | None
     status: TeamingStatus
-    raw_state: str = field(repr=False)
+    raw_state: str
     details: tuple[TeamingDetail, ...]
 
     @property

@@ -557,6 +557,37 @@ class _FinishedEvents:
         )
 
     @property
+    def last_error_event(self) -> MissionInterval | None:
+        """Last finished error by start time, independent of the final fault."""
+        return next(
+            (
+                event
+                for event in reversed(self.intervals or ())
+                if event.kind is IntervalKind.ERROR
+            ),
+            None,
+        )
+
+    @property
+    def completed_visits_after_last_error(
+        self,
+    ) -> tuple[RoomVisit | ZoneVisit, ...] | None:
+        """Completed visits starting strictly after the last finished error.
+
+        None means the error or visit history is unavailable. An empty
+        tuple does not rule out resuming a previously started visit.
+        """
+        error = self.last_error_event
+        if error is None or self.visits is None:
+            return None
+        return tuple(
+            visit
+            for visit in self.visits
+            if visit.started_at > error.ended_at
+            and visit.status is VisitStatus.COMPLETE
+        )
+
+    @property
     def error_time(self) -> timedelta | None:
         """Time covered by finished error events, including any overlap with pauses."""
         return self.interval_time(IntervalKind.ERROR)
@@ -1044,14 +1075,21 @@ class MissionTimeline(_FinishedEvents):
         ).match_history(history)
 
     @property
+    def finish_event(self) -> TimelineEvent | None:
+        """The robot's finish marker, independent of history publication."""
+        return next(
+            (
+                event
+                for event in self.current_events or ()
+                if event.kind is TimelineMarker.FINISH
+            ),
+            None,
+        )
+
+    @property
     def active_command(self) -> MissionCommand | None:
         """The reported command until the timeline signals completion."""
-        if any(
-            event.kind is TimelineMarker.FINISH
-            for event in self.current_events or ()
-        ):
-            return None
-        return self.command
+        return self.command if self.finish_event is None else None
 
     @property
     def active_area_command(self) -> MissionCommand | None:
@@ -1105,6 +1143,26 @@ class MissionTimeline(_FinishedEvents):
             return None
         elapsed = at.astimezone(UTC) - event.started_at
         return max(0, elapsed // timedelta(minutes=1))
+
+    @property
+    def active_map_versions(self) -> frozenset[MapVersion] | None:
+        """Map revisions of open visits and crossings, excluding destinations.
+
+        None means there was no current event list. An empty set means
+        no such location was reported. Plans, map age and travel targets
+        do not establish the robot's location.
+        """
+        if self.current_events is None:
+            return None
+        if self.finish_event is not None:
+            return frozenset()
+        versions: set[MapVersion] = set()
+        for event in self.current_events:
+            if event.version is not None:
+                versions.add(event.version)
+            if event.target is not None:
+                versions.add(event.target.version)
+        return frozenset(versions)
 
     @property
     def active_target(self) -> PlannedArea | None:

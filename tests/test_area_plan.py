@@ -4,7 +4,7 @@ import unittest
 from collections.abc import Iterable
 
 from roombapy_cloud.commands import AreaType, CommandPayload
-from roombapy_cloud.maps import parse_smart_maps
+from roombapy_cloud.maps import MapVersion, parse_smart_maps
 from roombapy_cloud.missions import (
     AreaPlan,
     MissionTimeline,
@@ -167,6 +167,10 @@ class TimelinePlans(unittest.TestCase):
             },
         }
         timeline = read([crossing, TRAVEL, PLAN])
+        self.assertEqual(
+            timeline.active_map_versions, {MapVersion("floor", "v")}
+        )
+        self.assertEqual(read([TRAVEL, PLAN]).active_map_versions, frozenset())
         if timeline.current_events is None:
             self.fail("Missing current events")
         current, travel, _ = timeline.current_events

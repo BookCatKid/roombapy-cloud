@@ -1196,6 +1196,19 @@ class AndroidExamples(unittest.TestCase):
         self.assertEqual(errors[1].started_at, errors[1].ended_at)
         self.assertEqual(jobs[17].error_time, timedelta(seconds=18))
         self.assertEqual(jobs[17].error_code, 33)
+        self.assertIs(jobs[17].last_error_event, errors[1])
+        self.assertEqual(jobs[17].completed_visits_after_last_error, ())
+        resumed = next(job for job in jobs if job.number == 110)
+        last = present(resumed.last_error_event)
+        self.assertEqual(last.error_code, 24)
+        self.assertEqual(
+            [
+                (v.started_at - last.ended_at).total_seconds()
+                for v in present(resumed.completed_visits_after_last_error)
+            ],
+            [49, 310, 751, 1528, 1590],
+        )
+        self.assertIs(resumed.outcome, MissionOutcome.COMPLETED)
 
     def test_simulated_fault_phases_with_zero_error(self):
         with ZipFile(APK) as apk:
@@ -1724,6 +1737,47 @@ class AndroidExamples(unittest.TestCase):
             self.assertEqual(
                 resolve_zone(san_marino, "Desk", floor=third).area_id, "0"
             )
+
+    def test_san_marino_runs_use_distinct_floors_for_the_same_room_id(
+        self,
+    ) -> None:
+        with ZipFile(APK) as apk:
+            data = simulated_maps(apk, "san_marino")
+        floors = parse_smart_maps(
+            data["AssetPersistentMapInfoTableCommand"]["responseBody"],
+            robot_id="unit",
+        )
+        jobs = parse_mission_history(
+            data["GetMissionHistory"]["responseBody"], robot_id="unit"
+        )
+        self.assertGreater(
+            present(floors[2].last_version_at),
+            present(floors[0].last_version_at),
+        )
+        for job, floor in ((jobs[1], floors[0]), (jobs[2], floors[1])):
+            self.assertEqual(present(job.command).map_id, floor.version.map_id)
+            self.assertIn(floor.version, present(job.maps))
+            # Replay each reported location as a San Marino 3.6.6 room event.
+            timeline = parse_mission_timeline(
+                {
+                    "ver": "2.1.0",
+                    "nMssn": job.number,
+                    "event": [
+                        {
+                            "type": "room",
+                            "room": {
+                                "pmapId": floor.version.map_id,
+                                "pmapvId": floor.version.version_id,
+                                "rid": "7",
+                            },
+                        }
+                    ],
+                },
+                robot_id="unit",
+                smart_maps=floors,
+            )
+            self.assertEqual(timeline.active_map_versions, {floor.version})
+            self.assertIsNone(present(timeline.active_target).name)
 
     def test_san_marino_timeline_room_names(self) -> None:
         with ZipFile(APK) as apk:

@@ -3107,6 +3107,9 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(estimate.total_minutes, 7)
             self.assertFalse(estimate.updating)
             self.assertIsNone(job.recharge_ends_at)
+            self.assertEqual(
+                job.active_map_versions, {MapVersion("floor", "revision")}
+            )
             active = present(job.active_target)
             self.assertEqual(
                 (active.kind, active.name), (AreaType.ROOM, "Kitchen")

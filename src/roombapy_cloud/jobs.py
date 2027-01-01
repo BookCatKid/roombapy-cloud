@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .commands import AreaType, MissionCommand, MissionParameters
+from .maps import MapVersion
 from .missions import (
     CleaningTimeEstimate,
     DockReturnReason,
@@ -101,6 +102,15 @@ class CurrentJob:
                 )
                 for target in command.targets or ()
             ),
+        )
+
+    @property
+    def active_map_versions(self) -> frozenset[MapVersion] | None:
+        """Map revisions observed in the current visits or crossings."""
+        return (
+            None
+            if self.timeline is None
+            else self.timeline.active_map_versions
         )
 
     @property

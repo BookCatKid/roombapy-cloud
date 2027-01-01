@@ -1208,6 +1208,11 @@ class MissionHistory(unittest.TestCase):
         self.assertIsNone(finished.current_interruption)
         self.assertIsNone(finished.active_command)
         self.assertEqual(
+            present(finished.finish_event).started_at,
+            datetime.fromtimestamp(1643363259, UTC),
+        )
+        self.assertEqual(finished.active_map_versions, frozenset())
+        self.assertEqual(
             present(finished.command).timestamp,
             datetime.fromtimestamp(1643362179, UTC),
         )

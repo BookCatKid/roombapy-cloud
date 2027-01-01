@@ -1644,6 +1644,17 @@ class AndroidExamples(unittest.TestCase):
                         robot_id="unit",
                     )
                     match = state.match_history(history)
+                    lifetime = parse_robot_lifetime(snapshot)
+                    self.assertEqual(
+                        lifetime.cleaning_jobs,
+                        124 if expected is None else expected,
+                    )
+                    self.assertEqual(
+                        state.match_history([])
+                        .reconcile(history)
+                        .reconcile(history),
+                        match,
+                    )
                     if expected is None:
                         self.assertFalse(match.published)
                         self.assertEqual(match.matches, ())

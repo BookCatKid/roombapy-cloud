@@ -100,9 +100,11 @@ from .mission_maps import (
 )
 from .missions import (
     IntervalKind,
+    MatchBasis,
     Mission,
     MissionMatch,
     MissionOutcome,
+    MissionReference,
     MissionTimeline,
     RoomVisit,
     TimelineEvent,
@@ -230,6 +232,7 @@ __all__ = [
     "MapRevisionInfo",
     "MapRunLayers",
     "MapVersion",
+    "MatchBasis",
     "MissedArea",
     "Mission",
     "MissionCommand",
@@ -244,6 +247,7 @@ __all__ = [
     "MissionMatch",
     "MissionOutcome",
     "MissionPhase",
+    "MissionReference",
     "MissionRunMap",
     "MissionStatus",
     "MissionTimeline",

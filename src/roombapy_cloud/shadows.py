@@ -37,7 +37,7 @@ from .maintenance import (
     estimated_distance_feet,
 )
 from .maps import MapVersion, SmartMap
-from .missions import Mission, MissionMatch
+from .missions import Mission, MissionMatch, MissionReference
 from .modes import (
     MissionCycle,
     MissionPhase,
@@ -636,13 +636,9 @@ def match_mission_history(
     A mission ID takes precedence over the number and start time. When
     only the number is known, all matches on that robot remain candidates.
     """
-    return MissionMatch.for_run(
-        history,
-        robot_id=robot_id,
-        mission_id=status.mission_id,
-        number=status.number,
-        started_at=status.started_at,
-    )
+    return MissionReference(
+        robot_id, status.number, status.mission_id, status.started_at
+    ).match_history(history)
 
 
 @dataclass(frozen=True, slots=True)
@@ -706,7 +702,7 @@ class CurrentState(_Snapshot):
     def match_history(self, history: Iterable[Mission]) -> MissionMatch:
         """Match this snapshot's mission to reports from the same robot."""
         if self.mission is None or self.robot_id is None:
-            return MissionMatch(())
+            return MissionMatch((), None)
         return match_mission_history(
             self.mission, history, robot_id=self.robot_id
         )

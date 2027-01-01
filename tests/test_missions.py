@@ -8,8 +8,8 @@ from roombapy_cloud import (
     CommandEventType,
     CommandName,
     MapVersion,
+    MatchBasis,
     MissionInitiator,
-    MissionMatch,
     MissionOutcome,
     MissionStatus,
     ObstacleSensitivity,
@@ -445,10 +445,21 @@ class MissionHistory(unittest.TestCase):
         pending = read(
             {**MISSION_STATUS, "nMssn": 8, "missionId": "unpublished"}
         )
-        self.assertEqual(
-            match_mission_history(pending, history, robot_id="vacuum"),
-            MissionMatch(()),
+        missing = match_mission_history(pending, history, robot_id="vacuum")
+        self.assertEqual(missing.matches, ())
+        self.assertIs(present(missing.reference).basis, MatchBasis.MISSION_ID)
+        published = match_mission_history(
+            status, [], robot_id="vacuum"
+        ).reconcile(history)
+        self.assertIs(published.mission, history[0])
+        self.assertEqual(published.reconcile((*other, *history)), published)
+        self.assertEqual(published.reconcile([]), published)
+        (updated,) = parse_mission_history(
+            [{**records[0], "sqft": 123}], robot_id="vacuum"
         )
+        changed = published.reconcile([updated])
+        self.assertTrue(changed.ambiguous)
+        self.assertEqual(changed.matches, (history[0], updated))
         running: MissionStatusFields = {
             **MISSION_STATUS,
             "cycle": "clean",
@@ -457,15 +468,18 @@ class MissionHistory(unittest.TestCase):
             "mssnM": 1,
         }
         without_uid = read({**running, "mssnStrtTm": 100})
-        self.assertEqual(
-            match_mission_history(without_uid, history, robot_id="vacuum"),
-            MissionMatch((history[0], history[2])),
+        timed = match_mission_history(without_uid, history, robot_id="vacuum")
+        self.assertEqual(timed.matches, (history[0], history[2]))
+        self.assertIs(
+            present(timed.reference).basis, MatchBasis.NUMBER_AND_START
         )
         number_only = read(running)
         matched = match_mission_history(
             number_only, history, robot_id="vacuum"
         )
         self.assertEqual(matched.matches, tuple(history))
+        self.assertIs(present(matched.reference).basis, MatchBasis.NUMBER_ONLY)
+        self.assertTrue(matched.reconcile(history).ambiguous)
         self.assertIsNone(matched.mission)
 
     def test_interrupted_timeline_matches_after_an_earlier_command(

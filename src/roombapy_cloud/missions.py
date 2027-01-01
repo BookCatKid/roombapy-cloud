@@ -13,7 +13,6 @@ from typing import (
     NamedTuple,
     NotRequired,
     Required,
-    Self,
     TypedDict,
 )
 
@@ -853,6 +852,50 @@ class Mission(_FinishedEvents):
         )
 
 
+class MatchBasis(StrEnum):
+    MISSION_ID = "mission_id"
+    NUMBER_AND_START = "number_and_start"
+    NUMBER_ONLY = "number_only"
+
+
+@dataclass(frozen=True, slots=True)
+class MissionReference:
+    """Identifiers from one observation. A number alone can be reused."""
+
+    robot_id: str
+    number: int
+    mission_id: str | None
+    started_at: datetime | None = None
+
+    @property
+    def basis(self) -> MatchBasis:
+        if self.mission_id:
+            return MatchBasis.MISSION_ID
+        if self.started_at is not None:
+            return MatchBasis.NUMBER_AND_START
+        return MatchBasis.NUMBER_ONLY
+
+    def match_history(self, history: Iterable[Mission]) -> "MissionMatch":
+        """Keep all matching rows in the order received."""
+        if not self.robot_id:
+            raise ValueError("Expected a robot ID")
+        reports = (m for m in history if m.robot_id == self.robot_id)
+        if self.basis is MatchBasis.MISSION_ID:
+            matches = tuple(
+                m for m in reports if m.mission_id == self.mission_id
+            )
+        else:
+            matches = tuple(
+                m
+                for m in reports
+                if m.number == self.number
+                and (
+                    self.started_at is None or m.started_at == self.started_at
+                )
+            )
+        return MissionMatch(matches, self)
+
+
 @dataclass(frozen=True, slots=True)
 class MissionMatch:
     """History reports matching a robot's mission status or timeline.
@@ -863,6 +906,7 @@ class MissionMatch:
     """
 
     matches: tuple[Mission, ...]
+    reference: MissionReference | None
 
     @property
     def published(self) -> bool:
@@ -879,30 +923,21 @@ class MissionMatch:
         """The report only when exactly one matches."""
         return self.matches[0] if len(self.matches) == 1 else None
 
-    @classmethod
-    def for_run(
-        cls,
-        history: Iterable[Mission],
-        *,
-        robot_id: str,
-        mission_id: str | None,
-        number: int,
-        started_at: datetime | None = None,
-    ) -> Self:
-        """Use the run ID when present, otherwise match number and known start."""
-        if not robot_id:
-            raise ValueError("Expected a robot ID")
-        reports = (m for m in history if m.robot_id == robot_id)
-        if mission_id:
-            return cls(tuple(m for m in reports if m.mission_id == mission_id))
-        return cls(
-            tuple(
-                m
-                for m in reports
-                if m.number == number
-                and (started_at is None or m.started_at == started_at)
-            )
-        )
+    def reconcile(self, history: Iterable[Mission]) -> "MissionMatch":
+        """Merge another window for this observation, keeping distinct reports.
+
+        Equal reports collapse in first-seen order. Differing reports remain
+        ambiguous, even with the same ID. Absence from a later window does
+        not retract an earlier match. No completion time is inferred.
+        """
+        if self.reference is None:
+            return self
+        additional = self.reference.match_history(history)
+        distinct: list[Mission] = []
+        for report in chain(self.matches, additional.matches):
+            if report not in distinct:
+                distinct.append(report)
+        return MissionMatch(tuple(distinct), self.reference)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1004,12 +1039,9 @@ class MissionTimeline(_FinishedEvents):
         A compact timeline can omit options recorded in the history command.
         Repeated reports stay separate, including on older numbered timelines.
         """
-        return MissionMatch.for_run(
-            history,
-            robot_id=self.robot_id,
-            mission_id=self.mission_id,
-            number=self.number,
-        )
+        return MissionReference(
+            self.robot_id, self.number, self.mission_id
+        ).match_history(history)
 
     @property
     def active_command(self) -> MissionCommand | None:

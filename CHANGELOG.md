@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+This release expands Classic coverage across maps, missions, maintenance, docks and settings. The HTTP transport dependency changes from `httpx` to `httpx2`; callers passing an explicit client must use `httpx2.AsyncClient`.
+
+- Expose map revision metadata, room type suggestions, map preference checks and point-in-room or saved-zone boundary helpers.
+- Preserve plan events and scoped targets separately from visit results, reconcile repeated history windows, identify active map revisions, and expose mission Wi-Fi channels, bar percentages, endpoint readings, optical tracking, landmarks, trip results and measured coverage, dirt and recharge rates.
+- Separate battery pack type, manufacturing date and charge cycles; expose verified lifetime counters, catalog links, localized help references, remaining-minutes readings and Braava mop switches.
+- Add provisioning and OTA capability fields, secondary dock firmware, dock revision fields and Classic SDK dock state, sealing-fault and bag-warning names.
+- Preserve independent household schedules, expose registration metadata, support random and systematic navigation settings on the original Roomba Combo, and keep schedule writes within Classic’s fourteen-entry limit.
+- Observe firmware transitions and timestamped connectivity fields, avoid automatic history map requests without persistent map support, and clarify reported install time.
+- Require discoverable public state types and documented value semantics, and update the comparative Classic coverage leads.
+
 ## 0.2.0b1
 
 This beta expands the public models with new fields and types, and some direct dataclass construction from 0.1.0b1 changes.

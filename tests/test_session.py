@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable, Coroutine
 from datetime import UTC, datetime, time
 from typing import cast
 
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     Cleaning,
@@ -54,8 +54,8 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
     async def client(
         self,
         login: Callable[[], Awaitable[LoginResponse]],
-        handler: Callable[[httpx.Request], httpx.Response]
-        | Callable[[httpx.Request], Coroutine[None, None, httpx.Response]],
+        handler: Callable[[httpx2.Request], httpx2.Response]
+        | Callable[[httpx2.Request], Coroutine[None, None, httpx2.Response]],
         *,
         region: str = "eu-west-1",
     ) -> tuple[Gateway, AccountSession]:
@@ -75,7 +75,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             }
         )
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(transport=httpx.MockTransport(handler))
+            httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
         )
         session = await self.enterAsyncContext(AccountSession(login))
         client = Gateway(
@@ -105,7 +105,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(session.app_certificate, expected)
 
     async def test_signed_read_uses_app_region_and_robot_endpoint(self):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.url.host, "robot.example")
             self.assertEqual(request.url.path, "/stage/v1/mop/missionhistory")
             auth = request.headers["authorization"]
@@ -117,7 +117,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 request.headers["x-amz-security-token"], "temporary-1"
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200, json=[{**MISSION, "nMssn": 12, "startTime": 0}]
             )
 
@@ -155,9 +155,9 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             [f"unit{n:02}" for n in range(10)],
             ["unit10"],
         ]
-        requests: list[httpx.Request] = []
+        requests: list[httpx2.Request] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "POST")
             self.assertEqual(
                 str(request.url), "https://account.example/api/v1/robots/owned"
@@ -167,7 +167,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             requests.append(request)
             self.assertEqual(json.loads(request.content), {"robots": batch})
             owners = {"unit00": "UNOWNED", "unit10": "OWNED_BY_OTHER_USER"}
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     key: {"owned": owners.get(key, "OWNED_BY_CALLER")}
@@ -208,11 +208,11 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             await resume.wait()
             return login_response(logins)
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(
                 request.headers["x-amz-security-token"], "temporary-2"
             )
-            return httpx.Response(200, json=[])
+            return httpx2.Response(200, json=[])
 
         client, session = await self.client(login, respond)
         (robot,) = await session.robots()
@@ -244,12 +244,12 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             )
             return data
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             robot = request.url.path.split("/")[-2]
             requests.append((robot, logins))
             match robot:
                 case "detached":
-                    return httpx.Response(
+                    return httpx2.Response(
                         400,
                         extensions={
                             "reason_phrase": (
@@ -258,15 +258,15 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                         },
                     )
                 case "forbidden":
-                    return httpx.Response(403)
+                    return httpx2.Response(403)
                 case "missing":
-                    return httpx.Response(
+                    return httpx2.Response(
                         404, json={"errorType": "AspenError.RobotNotFound"}
                     )
                 case "mop":
-                    return httpx.Response(401)
+                    return httpx2.Response(401)
                 case _:
-                    return httpx.Response(200, json=[MISSION])
+                    return httpx2.Response(200, json=[MISSION])
 
         client, _ = await self.client(sign_in, respond)
         history = await client.household_history()
@@ -301,13 +301,13 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             logins += 1
             return login_response(logins)
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             requests.append(request.headers["x-amz-security-token"])
             if len(requests) == 1:
-                return httpx.Response(
+                return httpx2.Response(
                     403, json={"errorType": "AspenError.AuthenticationFailed"}
                 )
-            return httpx.Response(200, json=[])
+            return httpx2.Response(200, json=[])
 
         client, session = await self.client(login, respond)
         (robot,) = await session.robots()
@@ -369,7 +369,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
         async def login() -> LoginResponse:
             return next(responses)
 
-        def unexpected(_request: httpx.Request) -> httpx.Response:
+        def unexpected(_request: httpx2.Request) -> httpx2.Response:
             self.fail("Removed robot sent a gateway request")
 
         client, session = await self.client(login, unexpected)
@@ -388,18 +388,18 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             logins += 1
             return login_response(logins)
 
-        async def respond(request: httpx.Request) -> httpx.Response:
+        async def respond(request: httpx2.Request) -> httpx2.Response:
             if request.headers["x-amz-security-token"] == "temporary-1":
                 if not started.is_set():
                     started.set()
                     await finish.wait()
-                return httpx.Response(
+                return httpx2.Response(
                     403, json={"errorType": "AspenError.AuthenticationFailed"}
                 )
             self.assertIn(
                 "/us-east-1/execute-api/", request.headers["authorization"]
             )
-            return httpx.Response(200, json=[])
+            return httpx2.Response(200, json=[])
 
         client, session = await self.client(login, respond, region="")
         (robot,) = await session.robots()
@@ -417,9 +417,9 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
     async def test_recurring_teaming_writes_check_both_robots_and_read_gateway_state(
         self,
     ):
-        requests: list[httpx.Request] = []
+        requests: list[httpx2.Request] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             requests.append(request)
             self.assertEqual(request.method, "POST")
             self.assertEqual(
@@ -433,7 +433,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                 request.headers["x-amz-content-sha256"],
                 hashlib.sha256(request.content).hexdigest(),
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "teaming": {
@@ -492,13 +492,13 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
     async def test_teaming_cancellation_and_removal_have_different_scope(self):
         requests: list[tuple[str, object]] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "POST")
             self.assertEqual(request.url.host, "robot.example")
             requests.append(
                 (request.url.path, cast("object", json.loads(request.content)))
             )
-            return httpx.Response(204)
+            return httpx2.Response(204)
 
         client, session = await self.client(teaming_login, respond)
         mop, vac = await session.robots()
@@ -555,11 +555,11 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_failed_teaming_change_is_not_replayed(self):
-        requests: list[httpx.Request] = []
+        requests: list[httpx2.Request] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             requests.append(request)
-            return httpx.Response(503)
+            return httpx2.Response(503)
 
         client, session = await self.client(teaming_login, respond)
         mop, vac = await session.robots()
@@ -570,7 +570,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
     async def test_team_status_uses_the_requested_robots_signed_deployment(
         self,
     ):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(
                 str(request.url),
                 "https://robot.example/stage/v1/vac/team/status",
@@ -578,7 +578,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             self.assertIn(
                 "/eu-west-1/execute-api/", request.headers["authorization"]
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "shadow": {
@@ -622,10 +622,10 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             data["robots"]["mop"]["cap"] = {"team": team}
             return data
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             if request.url.path == "/stage/v1/mop/missionhistory":
-                return httpx.Response(
+                return httpx2.Response(
                     200, json=[{**MISSION, "nMssn": 3, "startTime": 0}]
                 )
             self.assertEqual(
@@ -635,7 +635,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             self.assertIn(
                 "/eu-west-1/execute-api/", request.headers["authorization"]
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "report": [
@@ -667,11 +667,11 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
     async def test_team_history_uses_each_robots_own_deployment(self):
         requests: list[tuple[str, str]] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             requests.append((request.url.host, request.url.path))
             if request.url.path.endswith("/team/report"):
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json={
                         "report": [
@@ -688,7 +688,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                 )
             self.assertEqual(request.url.params["maxAge"], "365")
             minutes = 12 if request.url.host == "robot.example" else 5
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json=[
                     {**MISSION, "nMssn": 0, "startTime": 1, "runM": minutes}
@@ -715,7 +715,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             data["robots"]["mop"]["cap"] = {"team": 0}
             return data
 
-        def respond(_request: httpx.Request) -> httpx.Response:
+        def respond(_request: httpx2.Request) -> httpx2.Response:
             self.fail("Unexpected gateway request")
 
         client, session = await self.client(login, respond)
@@ -724,7 +724,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             await client.teaming_reports(robot)
 
     async def test_teaming_read_uses_signed_robot_gateway(self):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(
                 str(request.url), "https://robot.example/stage/v1/mop/team"
@@ -732,7 +732,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             self.assertIn(
                 "/eu-west-1/execute-api/", request.headers["authorization"]
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "teaming": {
@@ -757,14 +757,14 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(team.secondary_robot_id, robot.robot_id)
 
     async def test_time_estimates_use_the_signed_robot_gateway(self):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(
                 str(request.url),
                 "https://robot.example/stage/v1/robots/mop/time-estimates",
             )
             self.assertIn("AWS4-HMAC-SHA256", request.headers["authorization"])
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "robot_id": "mop",
@@ -784,7 +784,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((estimate.robot_id, estimate.minutes), ("mop", 2))
 
     async def test_map_and_part_reads_use_the_robot_gateway(self):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(request.url.host, "robot.example")
             self.assertIn("AWS4-HMAC-SHA256", request.headers["authorization"])
@@ -792,13 +792,13 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                 request.url.raw_path
                 == b"/stage/v1/mop/pmaps?visible=true&activeDetails=2"
             ):
-                return httpx.Response(
+                return httpx2.Response(
                     200, json=[{"pmap_id": "floor", "active_pmapv_id": "1"}]
                 )
             self.assertEqual(
                 request.url.raw_path, b"/stage/v1/robots/mop/parts"
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "parts": [
@@ -830,7 +830,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
     async def test_reset_signs_exact_body_and_requires_a_new_report(self):
         requests: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             requests.append(request.method)
             self.assertEqual(
                 str(request.url),
@@ -851,8 +851,8 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(
                     "/eu-west-1/execute-api/", request.headers["authorization"]
                 )
-                return httpx.Response(204)
-            return httpx.Response(
+                return httpx2.Response(204)
+            return httpx2.Response(
                 200,
                 json={
                     "parts": [
@@ -887,13 +887,13 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             logins += 1
             return login_response(logins)
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.method == "POST":
                 attempts.append(request.headers["x-amz-security-token"])
-                return httpx.Response(
+                return httpx2.Response(
                     403, json={"errorType": "AspenError.AuthenticationFailed"}
                 )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "parts": [
@@ -922,14 +922,14 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
     ):
         methods: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             methods.append(request.method)
             self.assertEqual(request.url.host, "account.example")
             self.assertIn(
                 "/eu-west-1/execute-api/", request.headers["authorization"]
             )
             if request.method == "GET":
-                return httpx.Response(
+                return httpx2.Response(
                     200, json=[{"favorite_id": "routine", "name": "Morning"}]
                 )
             self.assertEqual(
@@ -939,12 +939,12 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             if request.method == "DELETE":
                 self.assertEqual(request.url.path.split("/")[-1], "routine")
                 self.assertEqual(request.content, b"")
-                return httpx.Response(204)
+                return httpx2.Response(204)
             self.assertEqual(
                 json.loads(request.content)["commanddefs"][0]["robot_id"],
                 "mop",
             )
-            return httpx.Response(200, json={"favorite_id": "routine"})
+            return httpx2.Response(200, json={"favorite_id": "routine"})
 
         client, session = await self.client(login, respond)
         (robot,) = await session.robots()
@@ -1038,7 +1038,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
         }
         calls: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             calls.append(request.method)
             self.assertEqual(request.url.host, "account.example")
             self.assertIn("/execute-api/", request.headers["authorization"])
@@ -1058,10 +1058,10 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                         ]
                     },
                 )
-                return httpx.Response(200, json=group)
+                return httpx2.Response(200, json=group)
             if request.method == "GET":
                 self.assertEqual(request.url.raw_path, path)
-                return httpx.Response(
+                return httpx2.Response(
                     200, json={"household_schedules": [group]}
                 )
             self.assertEqual(request.url.raw_path, path + b"/quiet%2Fone")
@@ -1083,7 +1083,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                 )
             else:
                 self.assertEqual(request.content, b"")
-            return httpx.Response(204)
+            return httpx2.Response(204)
 
         client, _ = await self.client(login, respond)
         self.assertEqual(
@@ -1136,7 +1136,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
         )
         calls: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             calls.append(request.method)
             self.assertEqual(
                 request.url.raw_path,
@@ -1167,7 +1167,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                     ]
                 },
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "household_schedule_id": "created",
@@ -1222,7 +1222,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
         )
         calls: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             calls.append(request.method)
             self.assertEqual(request.url.host, "account.example")
             self.assertIn("/execute-api/", request.headers["authorization"])
@@ -1233,7 +1233,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             path = b"/api/v1/households/home%2Fa/settings/schedule"
             if request.method == "GET":
                 self.assertEqual(request.url.raw_path, path)
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json={
                         "household_schedules": [
@@ -1301,7 +1301,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             else:
                 self.assertEqual(request.method, "DELETE")
                 self.assertEqual(request.content, b"")
-            return httpx.Response(204)
+            return httpx2.Response(204)
 
         client, _ = await self.client(login, respond)
         vacuum, mop = await client.smart_clean_schedules(home)
@@ -1328,7 +1328,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             "errorMessage": "Robot private-id does not support smart clean",
         }
         client, _ = await self.client(
-            login, lambda request: httpx.Response(400, json=error)
+            login, lambda request: httpx2.Response(400, json=error)
         )
         maps = parse_smart_maps([{"pmap_id": "floor", "active_pmapv_id": "v"}])
         with self.assertRaisesRegex(
@@ -1347,7 +1347,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
     async def test_clean_scores_preserve_partial_map_errors_and_room_revisions(
         self,
     ):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(request.url.host, "account.example")
             self.assertEqual(
@@ -1355,7 +1355,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                 b"/api/v1/pmaps/clean-score?pmap_id=a%2Fb,other",
             )
             self.assertIn("/execute-api/", request.headers["authorization"])
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "clean_score_ranges": [0.4, 0.7],
@@ -1428,12 +1428,12 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
     async def test_household_schedules_and_favorites_share_the_account_gateway(
         self,
     ):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(request.url.host, "account.example")
             self.assertIn("/execute-api/", request.headers["authorization"])
             if request.url.path == "/api/v1/user/households":
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json=[
                         {
@@ -1447,7 +1447,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                     ],
                 )
             if request.url.path == "/api/v1/user/favorites":
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json=[
                         {
@@ -1464,7 +1464,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                 request.url.raw_path,
                 b"/api/v1/households/one%2Ftwo/settings/schedule",
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "household_schedules": [
@@ -1522,11 +1522,11 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
     async def test_favorite_names_use_maps_from_the_matching_robot_gateway(
         self,
     ):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertIn("/execute-api/", request.headers["authorization"])
             if request.url.host == "robot.example":
                 self.assertEqual(request.url.path, "/stage/v1/mop/pmaps")
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json=[
                         {
@@ -1543,7 +1543,7 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
                 str(request.url),
                 "https://account.example/api/v1/user/favorites",
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json=[
                     {
@@ -1574,14 +1574,14 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
         async def login() -> LoginResponse:
             return {**login_response(), "robots": {}}
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(
                 str(request.url),
                 "https://account.example/api/v1/user/favorites",
             )
             self.assertIn("/execute-api/", request.headers["authorization"])
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json=[
                     {
@@ -1610,14 +1610,14 @@ class GatewaySession(unittest.IsolatedAsyncioTestCase):
             }
             return data
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(
                 str(request.url),
                 "https://robot.example/stage/v1/evachistory?robotId=vacuum&maxAge=90",
             )
             self.assertIn("/execute-api/", request.headers["authorization"])
-            return httpx.Response(
+            return httpx2.Response(
                 200, json={"EvacReports": [], "LifetimeData": []}
             )
 

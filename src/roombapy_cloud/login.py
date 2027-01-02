@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Self, TypedDict, cast
 
-import httpx
+import httpx2
 
 from ._http import gateway_url, send
 from .discovery import IdentityService
@@ -59,7 +59,7 @@ class AppInfo:
 
 @dataclass(slots=True)
 class ClassicLogin:
-    http: httpx.AsyncClient
+    http: httpx2.AsyncClient
     gateway: str
     app: AppInfo
     get_identity: Callable[[], Awaitable[GigyaIdentity]] = field(repr=False)
@@ -81,7 +81,7 @@ class ClassicLogin:
         }
         if self.app.device_id:
             info["device_id"] = self.app.device_id
-        request = httpx.Request(
+        request = httpx2.Request(
             "POST",
             url,
             json={
@@ -118,7 +118,7 @@ class ClassicLogin:
 
 
 async def password_identity(
-    http: httpx.AsyncClient,
+    http: httpx2.AsyncClient,
     service: IdentityService,
     email: str,
     password: str,
@@ -130,7 +130,7 @@ async def password_identity(
         or not service.api_key
     ):
         raise RoombaCloudServiceError("Invalid identity service configuration")
-    request = httpx.Request(
+    request = httpx2.Request(
         "POST",
         f"https://accounts.{domain}/accounts.login",
         data={

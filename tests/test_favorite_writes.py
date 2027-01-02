@@ -6,7 +6,7 @@ from dataclasses import replace
 from typing import cast, override
 from unittest.mock import patch
 
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     Cleaning,
@@ -30,8 +30,8 @@ class FavoriteWrites(unittest.IsolatedAsyncioTestCase):
     @override
     def __init__(self, methodName: str = "runTest") -> None:
         super().__init__(methodName)
-        self.requests: list[httpx.Request]
-        self.response: httpx.Response
+        self.requests: list[httpx2.Request]
+        self.response: httpx2.Response
         self.client: Gateway
         self.mop: AccountRobot
         self.vacuum: AccountRobot
@@ -40,16 +40,16 @@ class FavoriteWrites(unittest.IsolatedAsyncioTestCase):
     @override
     async def asyncSetUp(self) -> None:
         self.requests = []
-        self.response = httpx.Response(200, json={"favorite_id": "created"})
+        self.response = httpx2.Response(200, json={"favorite_id": "created"})
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.requests.append(request)
             return self.response
 
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(
+            httpx2.AsyncClient(
                 base_url="https://account.example/stage/",
-                transport=httpx.MockTransport(respond),
+                transport=httpx2.MockTransport(respond),
                 follow_redirects=True,
             )
         )
@@ -194,7 +194,7 @@ class FavoriteWrites(unittest.IsolatedAsyncioTestCase):
                 }
             ]
         )
-        self.response = httpx.Response(200, json={"favorite_id": "id/one"})
+        self.response = httpx2.Response(200, json={"favorite_id": "id/one"})
         await self.client.replace_favorite(saved, self.draft)
         (request,) = self.requests
         self.assertEqual(request.method, "PUT")
@@ -213,7 +213,7 @@ class FavoriteWrites(unittest.IsolatedAsyncioTestCase):
 
     async def test_delete_only_the_saved_account_favorite(self):
         (favorite,) = parse_favorites([{"favorite_id": "id/one?#"}])
-        self.response = httpx.Response(204)
+        self.response = httpx2.Response(204)
         await self.client.delete_favorite(favorite)
         (request,) = self.requests
         self.assertEqual(request.method, "DELETE")
@@ -225,7 +225,7 @@ class FavoriteWrites(unittest.IsolatedAsyncioTestCase):
     async def test_delete_does_not_follow_redirects_or_repeat_failures(self):
         (favorite,) = parse_favorites([{"favorite_id": "saved"}])
         for status in (307, 404, 503):
-            self.response = httpx.Response(
+            self.response = httpx2.Response(
                 status, headers={"Location": "/other"}
             )
             with self.assertRaises(CloudResponseError):
@@ -350,10 +350,10 @@ class FavoriteWrites(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "different favorite"):
             await self.client.replace_favorite(saved, self.draft)
         for document in ({"favorite_id": "-1"}, {}, {"favorite_id": 7}):
-            self.response = httpx.Response(200, json=document)
+            self.response = httpx2.Response(200, json=document)
             with self.assertRaisesRegex(ValueError, "favorite ID"):
                 await self.client.create_favorite(self.draft)
-        self.response = httpx.Response(
+        self.response = httpx2.Response(
             307, headers={"Location": "https://other.example/"}
         )
         with self.assertRaises(CloudResponseError):

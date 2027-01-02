@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import cast, override
 from unittest.mock import patch
 
-import httpx
+import httpx2
 
 from roombapy_cloud._cloud import Gateway
 from roombapy_cloud.account import AccountRobot, read_inventory
@@ -142,9 +142,9 @@ class SmartClean(unittest.IsolatedAsyncioTestCase):
         )
         calls: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             calls.append(request.url.path)
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json=[
                     other,
@@ -155,9 +155,9 @@ class SmartClean(unittest.IsolatedAsyncioTestCase):
                 ],
             )
 
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             client = Gateway(http, app_id="demo")
             with self.assertRaises(ValueError):

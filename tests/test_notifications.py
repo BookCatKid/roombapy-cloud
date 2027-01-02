@@ -4,7 +4,7 @@ import unittest
 from calendar import Day
 from datetime import UTC, datetime, time
 
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     NotificationAction,
@@ -203,13 +203,13 @@ class Surveys(unittest.IsolatedAsyncioTestCase):
             {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
         ).robots
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(
                 request.url.raw_path,
                 b"/v1/insights/surveys/first%2Fone?event_id=evt%261",
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "survey_id": "first/one",
@@ -251,9 +251,9 @@ class Surveys(unittest.IsolatedAsyncioTestCase):
                 },
             )
 
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             cloud = Gateway(http, app_id="demo")
             with self.assertRaisesRegex(ValueError, "another robot"):
@@ -326,18 +326,18 @@ class Surveys(unittest.IsolatedAsyncioTestCase):
         }
         requests: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             requests.append(f"{request.method} {request.url.path}")
-            return httpx.Response(
+            return httpx2.Response(
                 200, json={"survey_id": "one", "questions": [question_data]}
             )
 
         (robot,) = read_inventory(
             {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
         ).robots
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             survey = await Gateway(http, app_id="demo").survey(
                 robot, SurveyReference("unit", "event", "one")

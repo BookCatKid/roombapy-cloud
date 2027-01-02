@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import cast
 from zipfile import ZipFile
 
-import httpx
+import httpx2
 
 from roombapy_cloud import AreaHistory, RoombaCloudClient, VisitStatus
 from roombapy_cloud.missions import (
@@ -226,16 +226,18 @@ class ClientHistory(unittest.IsolatedAsyncioTestCase):
         )
         paths: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path not in ("/accounts.login", "/v2/login"):
                 self.assertEqual(request.method, "GET")
             if request.url.path.endswith("/missionhistory"):
                 self.assertEqual(request.url.params["maxReports"], "5")
             paths.append(request.url.path)
-            return httpx.Response(200, json=data[request.url.path])
+            return httpx2.Response(200, json=data[request.url.path])
 
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(respond)
+            ) as http,
             RoombaCloudClient(
                 "demo@example.org", "offline", http=http
             ) as client,

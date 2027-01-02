@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from typing import cast
 
-import httpx
+import httpx2
 
 from roombapy_cloud import RoombaCloudClient, RoomVisit
 
@@ -46,11 +46,11 @@ async def main() -> None:
         json.loads(Path(__file__).with_name("responses.json").read_text()),
     )
 
-    def respond(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(200, json=responses[request.url.path])
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json=responses[request.url.path])
 
     async with (
-        httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+        httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as http,
         RoombaCloudClient("demo@example.org", "offline", http=http) as cloud,
     ):
         await show_history(cloud)

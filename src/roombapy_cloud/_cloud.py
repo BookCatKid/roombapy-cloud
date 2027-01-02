@@ -8,7 +8,7 @@ from typing import Literal, NotRequired, TypedDict, cast
 from urllib.parse import quote, urlencode
 
 import awscrt.mqtt_request_response as mqtt
-import httpx
+import httpx2
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from ._aws import StreamTransport, require_payload, subscription
@@ -263,7 +263,7 @@ class Gateway:
 
     def __init__(
         self,
-        http: httpx.AsyncClient | None,
+        http: httpx2.AsyncClient | None,
         *,
         app_id: str,
         app_version: str = "0.0.0",
@@ -279,7 +279,7 @@ class Gateway:
         if session is not None and services is None:
             raise ValueError("Session signing requires app service discovery")
         self._session: AccountSession | None = session
-        self._transport: httpx.AsyncClient | None = http
+        self._transport: httpx2.AsyncClient | None = http
         self._app_id: str = app_id
         self._app_version: str = app_version
         self._country: str | None = (
@@ -304,7 +304,7 @@ class Gateway:
         return current if current is not None else self._app_certificate
 
     @property
-    def _http(self) -> httpx.AsyncClient:
+    def _http(self) -> httpx2.AsyncClient:
         if self._transport is None:
             raise RoombaCloudConnectionError("Account session is closed")
         return self._transport
@@ -476,7 +476,7 @@ class Gateway:
             raise RoombaCloudServiceError(
                 "Invalid obstacle image bundle URL"
             ) from exc
-        parsed = httpx.URL(bundle_url)
+        parsed = httpx2.URL(bundle_url)
         if (
             parsed.scheme != "https"
             or not parsed.host
@@ -1393,7 +1393,7 @@ class Gateway:
         enabled: bool | None = None,
         team_id: str | None = None,
         data: TeamSchedule | TeamAction | None = None,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         if not secondary.robot_id or primary.robot_id == secondary.robot_id:
             raise ValueError("Expected two distinct robot IDs")
         path = f"v1/{robot_path_segment(primary.robot_id)}/team/{operation}"
@@ -1793,7 +1793,7 @@ class Gateway:
         self,
         robot: AccountRobot,
         resource: Literal["parts", "legacy_parts", "help"],
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         country = self._country
         language = self._language_tag
         if country is None or not language:
@@ -2154,7 +2154,7 @@ class Gateway:
         *,
         json: object | None = None,
         members: tuple[AccountRobot, ...] = (),
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         current = None
         if self._services is not None:
             current = self._services.deployments[
@@ -2170,7 +2170,7 @@ class Gateway:
                 )
             path = gateway_url(gateway, path)
         if self._session is not None and current is not None:
-            request = httpx.Request(method, path, json=json)
+            request = httpx2.Request(method, path, json=json)
             return await self._session.send_signed(
                 self._http,
                 request,

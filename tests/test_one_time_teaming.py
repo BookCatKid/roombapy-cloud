@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import TypedDict, cast, override
 from unittest.mock import patch
 
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     Cleaning,
@@ -101,14 +101,14 @@ class OneTimeTeaming(unittest.IsolatedAsyncioTestCase):
             patch("roombapy_cloud.controls.time", return_value=123.8)
         )
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(
+            httpx2.AsyncClient(
                 base_url="https://gateway.example",
-                transport=httpx.MockTransport(self.respond),
+                transport=httpx2.MockTransport(self.respond),
             )
         )
         self.cloud = Gateway(http, app_id="demo")
 
-    def respond(self, request: httpx.Request) -> httpx.Response:
+    def respond(self, request: httpx2.Request) -> httpx2.Response:
         path = request.url.path
         self.requests.append(
             (
@@ -120,18 +120,18 @@ class OneTimeTeaming(unittest.IsolatedAsyncioTestCase):
             )
         )
         if path == self.failure:
-            return httpx.Response(503)
+            return httpx2.Response(503)
         if path == "/v1/vac/team":
-            return httpx.Response(
+            return httpx2.Response(
                 200, json={"teaming": {"primary": [configuration("taken123")]}}
             )
         if path == "/v1/vac/team/config":
             self.publisher.publish.assert_not_awaited()
-            return httpx.Response(
+            return httpx2.Response(
                 200, json={"teaming": {"primary": self.reply}}
             )
         if path == "/v1/vac/team/command":
-            return httpx.Response(204)
+            return httpx2.Response(204)
         raise AssertionError("Unexpected team request")
 
     def team_favorite(self) -> Favorite:
@@ -302,7 +302,7 @@ class OneTimeTeaming(unittest.IsolatedAsyncioTestCase):
             }
         )
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(transport=httpx.MockTransport(self.respond))
+            httpx2.AsyncClient(transport=httpx2.MockTransport(self.respond))
         )
         cloud = Gateway(
             http, app_id="demo", services=services, session=session

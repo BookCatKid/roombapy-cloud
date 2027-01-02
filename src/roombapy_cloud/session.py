@@ -19,7 +19,7 @@ from typing import NotRequired, Self, TypedDict
 
 import awscrt.auth as auth
 import awscrt.http as http
-import httpx
+import httpx2
 
 from ._aws import await_crt
 from ._broker import Authorization, Broker, BrokerToken, authorizations
@@ -419,11 +419,11 @@ class AccountSession:
 
     async def send_signed(
         self,
-        client: httpx.AsyncClient,
-        request: httpx.Request,
+        client: httpx2.AsyncClient,
+        request: httpx2.Request,
         robots: tuple[AccountRobot, ...],
         region: str,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         login = await self._login_for(robots)
         content_type = "application/json; charset=utf-8"
         headers = http.HttpHeaders(

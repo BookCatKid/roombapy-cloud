@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast, override
 from unittest.mock import patch
 
-import httpx
+import httpx2
 
 from roombapy_cloud.cli import main
 from tests.fixtures import MISSION_STATUS, notification_event
@@ -23,7 +23,7 @@ class CommandLine(unittest.TestCase):
     @override
     def __init__(self, methodName: str = "runTest") -> None:
         super().__init__(methodName)
-        self.queries: list[httpx.QueryParams]
+        self.queries: list[httpx2.QueryParams]
 
     def run_command(
         self,
@@ -232,20 +232,20 @@ class CommandLine(unittest.TestCase):
         self.queries = []
         paths: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             paths.append(request.url.path)
             if request.url.path.endswith(("/missionhistory", "/clean-score")):
                 self.queries.append(request.url.params)
-            return httpx.Response(200, json=responses[request.url.path])
+            return httpx2.Response(200, json=responses[request.url.path])
 
-        http = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        http = httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
         output = io.StringIO()
         with (
             patch("sys.argv", ["roombapy-cloud", command, *args]),
             patch("builtins.input", return_value="user@example.org"),
             patch("roombapy_cloud.cli.getpass", return_value="private"),
             patch(
-                "roombapy_cloud.roomba.httpx.AsyncClient", return_value=http
+                "roombapy_cloud.roomba.httpx2.AsyncClient", return_value=http
             ),
             redirect_stdout(output),
         ):
@@ -407,7 +407,7 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(paths.count("/v1/pmaps/clean-score"), 1)
         self.assertEqual(
             self.queries,
-            [httpx.QueryParams({"pmap_id": "floor,private-missing"})],
+            [httpx2.QueryParams({"pmap_id": "floor,private-missing"})],
         )
         self.assertNotIn("/v1/upstairs/pmaps", paths)
 

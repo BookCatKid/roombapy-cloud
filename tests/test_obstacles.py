@@ -10,7 +10,7 @@ import unittest
 from datetime import UTC, datetime
 from typing import cast
 
-import httpx
+import httpx2
 from cryptography.hazmat.primitives import padding as symmetric_padding
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
@@ -492,7 +492,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
         metadata_json = _metadata(manifest)
         seen: list[tuple[str, str]] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             seen.append((request.method, str(request.url)))
             if request.url.host == "gateway.example":
                 self.assertEqual(
@@ -500,9 +500,9 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(request.url.params["mission_num"], "12")
                 if request.url.path.endswith("/imageupload/metadata"):
-                    return httpx.Response(200, json=metadata_json)
+                    return httpx2.Response(200, json=metadata_json)
                 if request.url.path.endswith("/imageupload/imagesurl"):
-                    return httpx.Response(
+                    return httpx2.Response(
                         200,
                         json={
                             "images_url": "https://bundle.example/object?sig=abc"
@@ -513,7 +513,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
             )
             self.assertNotIn("authorization", request.headers)
             self.assertNotIn("cookie", request.headers)
-            return httpx.Response(200, content=bundle_bytes)
+            return httpx2.Response(200, content=bundle_bytes)
 
         robots = read_inventory(
             {
@@ -527,8 +527,8 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
             }
         ).robots
         (robot,) = robots
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(respond),
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(respond),
             base_url="https://gateway.example",
         ) as http:
             client = Gateway(http, app_id="ANDROID-install")
@@ -562,10 +562,10 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
     async def test_requires_user_registration_certificate(self):
         requested = False
 
-        def respond(_request: httpx.Request) -> httpx.Response:
+        def respond(_request: httpx2.Request) -> httpx2.Response:
             nonlocal requested
             requested = True
-            return httpx.Response(500)
+            return httpx2.Response(500)
 
         (robot,) = read_inventory(
             {
@@ -578,8 +578,8 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
                 }
             }
         ).robots
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(respond),
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(respond),
             base_url="https://gateway.example",
         ) as http:
             client = Gateway(http, app_id="ANDROID-install")
@@ -612,9 +612,9 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
         async def get_identity() -> GigyaIdentity:
             return identity
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.host == "disc-prod.iot.irobotapi.com":
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json={
                         "current_deployment": "main",
@@ -645,7 +645,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
                         "user_cert": True,
                     }
                 }
-                return httpx.Response(200, json=response)
+                return httpx2.Response(200, json=response)
             if request.url.host == "certificate.example":
                 self.assertEqual(request.method, "POST")
                 self.assertEqual(request.url.path, "/CreateAppCertificate")
@@ -672,7 +672,7 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(body["cloudEnv"], "Production")
                 gigya = cast("dict[str, object]", body["gigya"])
                 self.assertEqual(gigya["uid"], "user-id")
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json={
                         "parameters": [],
@@ -689,17 +689,19 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
                     request.url.params["association_id"], "ANDROID-test"
                 )
                 self.assertEqual(request.url.params["mission_num"], "12")
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json={"images_url": "https://bundle.example/bundle"},
                 )
             self.assertEqual(str(request.url), "https://bundle.example/bundle")
             self.assertNotIn("authorization", request.headers)
             self.assertNotIn("cookie", request.headers)
-            return httpx.Response(200, content=bundle_bytes)
+            return httpx2.Response(200, content=bundle_bytes)
 
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(respond)
+            ) as http,
             RoombaCloudClient(
                 get_identity=get_identity,
                 country_code="US",
@@ -729,9 +731,9 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
             }
         ).robots
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(
-                lambda _request: httpx.Response(500)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(
+                lambda _request: httpx2.Response(500)
             ),
             base_url="https://gateway.example",
         ) as http:
@@ -763,15 +765,15 @@ class ObstacleGateway(unittest.IsolatedAsyncioTestCase):
             }
         ).robots
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/imagesurl"):
-                return httpx.Response(
+                return httpx2.Response(
                     200, json={"images_url": "http://bundle.example/file"}
                 )
-            return httpx.Response(500)
+            return httpx2.Response(500)
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(respond),
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(respond),
             base_url="https://gateway.example",
         ) as http:
             client = Gateway(http, app_id="ANDROID-install")

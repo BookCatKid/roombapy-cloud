@@ -5,7 +5,7 @@ from base64 import b64encode
 from collections.abc import Mapping
 from typing import cast
 
-import httpx
+import httpx2
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
@@ -99,7 +99,7 @@ def parse_app_certificate_response(
 
 
 async def request_app_certificate(
-    http: httpx.AsyncClient,
+    http: httpx2.AsyncClient,
     *,
     services: AppServices,
     app_id: str,
@@ -132,7 +132,7 @@ async def request_app_certificate(
         datacenter_domain=datacenter,
     )
     body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    request = httpx.Request(
+    request = httpx2.Request(
         "POST",
         gateway_url(base, "CreateAppCertificate"),
         content=body,

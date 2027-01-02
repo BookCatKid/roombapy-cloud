@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import awscrt.io as io
 import awscrt.mqtt as mqtt
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     Control,
@@ -114,7 +114,7 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
         )
         self.logins = 0
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             data = responses[request.url.path]
             if request.url.path == "/v2/login":
                 self.logins += 1
@@ -137,10 +137,10 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
                         "expires": 2147483647,
                     },
                 ]
-            return httpx.Response(200, json=data)
+            return httpx2.Response(200, json=data)
 
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(transport=httpx.MockTransport(respond))
+            httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
         )
         self.client = await self.enterAsyncContext(
             RoombaCloudClient("demo@example.org", "demo", http=http)

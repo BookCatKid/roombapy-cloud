@@ -9,7 +9,7 @@ from datetime import time
 from typing import TYPE_CHECKING, Never, cast, override
 from unittest.mock import patch
 
-import httpx
+import httpx2
 from awscrt.mqtt_request_response import (
     RequestOptions,
     Response,
@@ -111,9 +111,9 @@ class ScheduledTeams(unittest.IsolatedAsyncioTestCase):
         self.conflict = False
         self.shadows = ShadowClient(self)
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(
+            httpx2.AsyncClient(
                 base_url="https://gateway.example",
-                transport=httpx.MockTransport(self.gateway),
+                transport=httpx2.MockTransport(self.gateway),
             )
         )
         self.client = Gateway(http, app_id="demo")
@@ -124,7 +124,7 @@ class ScheduledTeams(unittest.IsolatedAsyncioTestCase):
             )
         )
 
-    def gateway(self, request: httpx.Request) -> httpx.Response:
+    def gateway(self, request: httpx2.Request) -> httpx2.Response:
         self.calls.append(request.method)
         self.assertEqual(request.url.host, "gateway.example")
         if request.method == "GET":
@@ -134,7 +134,7 @@ class ScheduledTeams(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(request.url.path, "/v1/a/team/config")
             self.written = cast("object", json.loads(request.content))
             rows = self.reply
-        return httpx.Response(
+        return httpx2.Response(
             200,
             json={
                 "teaming": {

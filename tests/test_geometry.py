@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast, override
 from xml.etree.ElementTree import fromstring
 
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     AccountRobot,
@@ -1014,7 +1014,7 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
         self.map_status_for: dict[str, int]
         self.rendered_status: int
         self.rendered_body: dict[str, object]
-        self.rendered_requests: list[httpx.URL]
+        self.rendered_requests: list[httpx2.URL]
         self.client: RoombaCloudClient
         self.robot: AccountRobot
         self.other: AccountRobot
@@ -1038,13 +1038,13 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
         self.rendered_body = {}
         self.rendered_requests = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/spatial/rendered"):
                 self.assertEqual(request.method, "GET")
                 self.assertEqual(request.url.host, "private.example")
                 self.assertIn("authorization", request.headers)
                 self.rendered_requests.append(request.url)
-                return httpx.Response(
+                return httpx2.Response(
                     self.rendered_status, json=self.rendered_body
                 )
             if request.url.path.endswith("/umf"):
@@ -1057,13 +1057,13 @@ class GeometryRequests(unittest.IsolatedAsyncioTestCase):
                     if part in request.url.path:
                         status = override_status
                         break
-                return httpx.Response(status, json=self.body)
+                return httpx2.Response(status, json=self.body)
             if request.url.path == "/v2/login" and self.login is not None:
-                return httpx.Response(200, json=self.login)
-            return httpx.Response(200, json=responses[request.url.path])
+                return httpx2.Response(200, json=self.login)
+            return httpx2.Response(200, json=responses[request.url.path])
 
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(transport=httpx.MockTransport(respond))
+            httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
         )
         self.client = await self.enterAsyncContext(
             RoombaCloudClient(

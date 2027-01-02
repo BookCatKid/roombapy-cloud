@@ -2,7 +2,7 @@
 
 from urllib.parse import quote
 
-import httpx
+import httpx2
 
 from .exceptions import (
     CloudResponseError,
@@ -12,19 +12,19 @@ from .exceptions import (
 
 
 async def send(
-    http: httpx.AsyncClient, request: httpx.Request
-) -> httpx.Response:
+    http: httpx2.AsyncClient, request: httpx2.Request
+) -> httpx2.Response:
     """Send a standalone request without inheriting cookies or following redirects."""
     try:
         return await http.send(request, auth=None, follow_redirects=False)
-    except httpx.TransportError as exc:
+    except httpx2.TransportError as exc:
         raise RoombaCloudConnectionError(
             "Classic HTTP request failed"
         ) from exc
 
 
 def gateway_error(
-    response: httpx.Response,
+    response: httpx2.Response,
 ) -> CloudResponseError | RoombaCloudAuthError:
     """Classify a gateway rejection without exposing identifiers or bodies."""
     status = response.status_code
@@ -60,9 +60,9 @@ def gateway_error(
             return CloudResponseError(status)
 
 
-async def public_get(http: httpx.AsyncClient, url: str) -> httpx.Response:
+async def public_get(http: httpx2.AsyncClient, url: str) -> httpx2.Response:
     """Request public Classic content without gateway headers, cookies or auth."""
-    response = await send(http, httpx.Request("GET", url))
+    response = await send(http, httpx2.Request("GET", url))
     if response.status_code != 200:
         raise CloudResponseError(response.status_code)
     return response
@@ -76,7 +76,7 @@ def robot_path_segment(robot_id: str) -> str:
 
 def gateway_url(gateway: str, path: str) -> str:
     """Append a Classic service path to a trusted HTTPS gateway."""
-    base = httpx.URL(gateway)
+    base = httpx2.URL(gateway)
     if (
         base.scheme != "https"
         or not base.host

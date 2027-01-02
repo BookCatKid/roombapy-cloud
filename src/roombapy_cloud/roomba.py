@@ -16,7 +16,7 @@ from functools import partial
 from typing import Literal, Self, Unpack, overload
 from uuid import uuid4
 
-import httpx
+import httpx2
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from ._broker import Broker
@@ -184,7 +184,7 @@ class RoombaCloudClient(Gateway):
         password: str | None = None,
         *,
         country_code: str | None = None,
-        http: httpx.AsyncClient | None = None,
+        http: httpx2.AsyncClient | None = None,
         app: AppInfo | None = None,
         get_identity: Callable[[], Awaitable[GigyaIdentity]] | None = None,
         app_private_key: rsa.RSAPrivateKey | None = None,
@@ -214,7 +214,7 @@ class RoombaCloudClient(Gateway):
         self._identity: Callable[[], Awaitable[GigyaIdentity]] | None = (
             get_identity
         )
-        self._provided_http: httpx.AsyncClient | None = http
+        self._provided_http: httpx2.AsyncClient | None = http
         self._identity_provider: (
             Callable[[], Awaitable[GigyaIdentity]] | None
         ) = None
@@ -241,7 +241,9 @@ class RoombaCloudClient(Gateway):
             async with AsyncExitStack() as stack:
                 http = self._provided_http
                 if http is None:
-                    http = await stack.enter_async_context(httpx.AsyncClient())
+                    http = await stack.enter_async_context(
+                        httpx2.AsyncClient()
+                    )
                 assert self._country is not None
                 services = await discover_app_services(
                     self._country, http=http
@@ -286,7 +288,7 @@ class RoombaCloudClient(Gateway):
                 self._app_certificate = certificate
                 self._identity_provider = identity
                 self._session: AccountSession | None = session
-                self._transport: httpx.AsyncClient | None = http
+                self._transport: httpx2.AsyncClient | None = http
                 self._services: AppServices | None = services
                 self._resources = stack.pop_all()
 

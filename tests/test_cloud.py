@@ -5,7 +5,7 @@ import unittest
 from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
 
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     CloudResponseError,
@@ -52,13 +52,13 @@ MOP, VACUUM = read_inventory(
 class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
     async def gateway(
         self,
-        handler: Callable[[httpx.Request], httpx.Response]
-        | Callable[[httpx.Request], Coroutine[None, None, httpx.Response]],
+        handler: Callable[[httpx2.Request], httpx2.Response]
+        | Callable[[httpx2.Request], Coroutine[None, None, httpx2.Response]],
     ) -> Gateway:
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(
+            httpx2.AsyncClient(
                 base_url="https://gateway.example/deployment/",
-                transport=httpx.MockTransport(handler),
+                transport=httpx2.MockTransport(handler),
             )
         )
         return Gateway(http, app_id="test-app")
@@ -67,12 +67,12 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         self,
     ):
         # Constructed replacement history and an epoch registration.
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(
                 request.url.raw_path, b"/deployment/v1/robots?robot_id=mop"
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "RobotID": "mop",
@@ -131,7 +131,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
             "serial_history": [],
         }
         client = await self.gateway(
-            lambda request: httpx.Response(200, json=body)
+            lambda request: httpx2.Response(200, json=body)
         )
         with self.assertRaises(ValueError) as caught:
             await client.robot_registration(MOP)
@@ -155,7 +155,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(record.serial_history, ())
 
     async def test_account_to_history_with_default_query(self):
-        def history(request: httpx.Request) -> httpx.Response:
+        def history(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(
                 request.url.raw_path,
@@ -163,7 +163,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                 + b"&filterType=omit_quickly_canceled_not_scheduled"
                 + b"&supportedDoneCodes=dndEnd,returnHomeEnd",
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json=[
                     {
@@ -200,7 +200,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
             {**MISSION, "nMssn": 3, "startTime": 1, "pauseId": 255},
         ]
         client = await self.gateway(
-            lambda request: httpx.Response(200, json=payload)
+            lambda request: httpx2.Response(200, json=payload)
         )
         bridge, weather, dock = await client.mission_history(wichita)
         self.assertIs(present(bridge.fault).reason, FaultReason.PATH_BLOCKED)
@@ -219,13 +219,13 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(present(dock.fault).number, 55)
 
     async def test_past_year_selects_age_and_filter_can_be_disabled(self):
-        def history(request: httpx.Request) -> httpx.Response:
+        def history(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(
                 request.url.raw_path,
                 b"/deployment/v1/mop/missionhistory?app_id=test-app&maxAge=365"
                 + b"&supportedDoneCodes=dndEnd,returnHomeEnd",
             )
-            return httpx.Response(200, json=[])
+            return httpx2.Response(200, json=[])
 
         client = await self.gateway(history)
         self.assertEqual(
@@ -237,7 +237,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
 
     async def test_http_failure_keeps_private_context_out_of_error(self):
         client = await self.gateway(
-            lambda request: httpx.Response(403, text="private detail")
+            lambda request: httpx2.Response(403, text="private detail")
         )
         with self.assertRaises(CloudResponseError) as caught:
             await client.mission_history(MOP)
@@ -248,11 +248,11 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
     async def test_cancelled_read_leaves_client_available(self):
         started = asyncio.Event()
 
-        async def history(request: httpx.Request) -> httpx.Response:
+        async def history(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/vacuum/missionhistory"):
                 started.set()
                 await asyncio.Future()
-            return httpx.Response(
+            return httpx2.Response(
                 200, json=[{**MISSION, "nMssn": 1, "startTime": 60}]
             )
 
@@ -268,9 +268,9 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
     async def test_visit_names_require_matching_robot_map_version_and_area_type(
         self,
     ):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/pmaps"):
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json=[
                         {
@@ -338,7 +338,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                     "room": {**area, "regionId": 3},
                 },
             ]
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json=[
                     {
@@ -389,7 +389,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         # Constructed out-of-order window with repeated numbers and tied timestamps.
         calls: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             calls.append(request.url.params["maxReports"])
             older: HistoryRecord = {
                 **MISSION,
@@ -398,7 +398,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                 "timestamp": 100,
                 "missionId": "older",
             }
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json=[
                     older,
@@ -433,9 +433,9 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         self,
     ):
         # Constructed from the Android history reader's field defaults.
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.url.params["maxReports"], "3")
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json=[
                     {
@@ -501,7 +501,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         ).robots
         requests: list[tuple[str, str | None, str | None]] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             requests.append(
                 (
                     request.url.path,
@@ -510,7 +510,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                 )
             )
             if request.url.path.endswith("/vacuum-a/missionhistory"):
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json=[
                         {
@@ -534,7 +534,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                     ],
                 )
             if request.url.path.endswith("/vacuum-b/missionhistory"):
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json=[
                         {
@@ -551,7 +551,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                         },
                     ],
                 )
-            return httpx.Response(404)
+            return httpx2.Response(404)
 
         client = await self.gateway(respond)
         history = await client.household_history(
@@ -608,11 +608,11 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         ).robots
         dock_reads: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/evachistory"):
                 robot_id = request.url.params["robotId"]
                 dock_reads.append(robot_id)
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json={
                         "EvacReports": [
@@ -631,7 +631,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                         ]
                     },
                 )
-            return httpx.Response(200, json=[{**MISSION, "nMssn": 4}])
+            return httpx2.Response(200, json=[{**MISSION, "nMssn": 4}])
 
         client = await self.gateway(respond)
         dock = await client.dock_history(robot_a)
@@ -665,10 +665,10 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
             }
         ).robots
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/vacuum-a/missionhistory"):
-                return httpx.Response(503)
-            return httpx.Response(
+                return httpx2.Response(503)
+            return httpx2.Response(
                 200,
                 json=[
                     {
@@ -696,9 +696,9 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_map_without_details_preserves_visits(self):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/pmaps"):
-                return httpx.Response(
+                return httpx2.Response(
                     200, json=[{"pmap_id": "map", "active_pmapv_id": "rev"}]
                 )
             area = {
@@ -714,7 +714,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                 "ets": 30,
                 "room": area,
             }
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json=[
                     {
@@ -735,13 +735,13 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(visit.elapsed.total_seconds(), 20)
 
     async def test_configured_history_uses_the_service_window(self):
-        def history(request: httpx.Request) -> httpx.Response:
+        def history(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(
                 request.url.raw_path,
                 b"/deployment/v1/vacuum/missionhistory?filterType=omit_quickly_canceled_not_scheduled"
                 + b"&supportedDoneCodes=dndEnd,returnHomeEnd&app_id=test-app",
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200, json=[{**MISSION, "nMssn": 7, "timestamp": 300}]
             )
 
@@ -754,11 +754,11 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_history_at_the_gateway_report_limit(self) -> None:
-        def history(request: httpx.Request) -> httpx.Response:
+        def history(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.url.params["maxReports"], "100")
             self.assertNotIn("maxAge", request.url.params)
             self.assertNotIn("filterType", request.url.params)
-            return httpx.Response(200, json=[MISSION])
+            return httpx2.Response(200, json=[MISSION])
 
         client = await self.gateway(history)
         (mission,) = await client.mission_history(
@@ -779,10 +779,10 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         # US m610820 catalog, including both entries for refusal 38.
         base = "https://prod-help-content.care.irobotapi.com/web/en-US/"
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.url.path, "/v2/help/en/US/m610820")
             self.assertNotIn("authorization", request.headers)
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "otherContent": [
@@ -811,8 +811,8 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                 },
             )
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(respond)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(respond)
         ) as http:
             catalog = await Gateway(
                 http, app_id="demo", country_code="US", language_tag="en"
@@ -845,10 +845,10 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
             {"robots": {"unit": {"sku": "c975840", "password": "dummy"}}}
         ).robots
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.url.path, "/v2/en/US/c975840/parts")
             self.assertNotIn("authorization", request.headers)
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "buyPartsUrl": "https://example.org/catalog",
@@ -871,8 +871,8 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                 },
             )
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(respond)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(respond)
         ) as http:
             cloud = Gateway(
                 http, app_id="demo", country_code="US", language_tag="en"
@@ -894,12 +894,12 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
     async def test_localized_maintenance_parts_join_counters_by_id(self):
         requests: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             requests.append(str(request.url))
             self.assertEqual(request.method, "GET")
             if request.url.host == "content-prod.iot.irobotapi.com":
                 self.assertNotIn("authorization", request.headers)
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json={
                         "parts": [
@@ -922,7 +922,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                     },
                 )
             self.assertEqual(request.headers["authorization"], "test-only")
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "robot_id": "vacuum",
@@ -943,10 +943,10 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                 },
             )
 
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example/",
             headers={"Authorization": "test-only"},
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             cloud = Gateway(
                 http,
@@ -979,12 +979,12 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
         self.assertIs(life.health, PartHealth.ALERT)
 
     async def test_catalog_only_lookup_skips_the_robot_gateway(self):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(
                 str(request.url),
                 "https://integrate-prod-cn.iot.irobot.cn/content/v2/zh-CN/CN/m610820/parts",
             )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "parts": [
@@ -998,8 +998,8 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
                 },
             )
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(respond)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(respond)
         ) as http:
             cloud = Gateway(
                 http,
@@ -1027,14 +1027,14 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
             with self.subTest(country=country):
 
                 def respond(
-                    request: httpx.Request, expected: str = expected
-                ) -> httpx.Response:
+                    request: httpx2.Request, expected: str = expected
+                ) -> httpx2.Response:
                     self.assertEqual(str(request.url), expected)
                     self.assertNotIn("authorization", request.headers)
-                    return httpx.Response(200, json={"maintenance": []})
+                    return httpx2.Response(200, json={"maintenance": []})
 
-                async with httpx.AsyncClient(
-                    transport=httpx.MockTransport(respond),
+                async with httpx2.AsyncClient(
+                    transport=httpx2.MockTransport(respond),
                     auth=("unused", "unused"),
                 ) as http:
                     client = Gateway(
@@ -1050,16 +1050,16 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
     async def test_maintenance_catalog_does_not_follow_redirects_or_mask_errors(
         self,
     ):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(
                 request.url.host, "content-prod.iot.irobotapi.com"
             )
-            return httpx.Response(
+            return httpx2.Response(
                 302, headers={"Location": "https://other.example/"}
             )
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(respond), follow_redirects=True
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(respond), follow_redirects=True
         ) as http:
             client = Gateway(
                 http,
@@ -1079,7 +1079,7 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
             await client.maintenance_thresholds(VACUUM)
 
     async def test_reset_rejects_cloud_unknown_and_cross_robot_parts(self):
-        def unexpected(_request: httpx.Request) -> httpx.Response:
+        def unexpected(_request: httpx2.Request) -> httpx2.Response:
             self.fail("Unexpected request for an ineligible part")
 
         client = await self.gateway(unexpected)
@@ -1108,14 +1108,14 @@ class HistoryRetrieval(unittest.IsolatedAsyncioTestCase):
     async def test_part_reset_does_not_follow_redirects(self):
         attempts: list[tuple[str, str]] = []
 
-        def redirect(request: httpx.Request) -> httpx.Response:
+        def redirect(request: httpx2.Request) -> httpx2.Response:
             attempts.append((request.method, request.url.host))
-            return httpx.Response(
+            return httpx2.Response(
                 307, headers={"location": "https://elsewhere.example/"}
             )
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(redirect),
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(redirect),
             base_url="https://robot.example",
             follow_redirects=True,
         ) as http:

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, TypedDict, assert_type, cast, override
 from unittest.mock import patch
 
 import awscrt.mqtt as mqtt
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     Action,
@@ -287,22 +287,22 @@ class BrokerTests(unittest.IsolatedAsyncioTestCase):
 
         self.reject_history = False
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.paths.append(request.url.path)
             if self.reject_history and request.url.path.endswith(
                 "/missionhistory"
             ):
-                return httpx.Response(
+                return httpx2.Response(
                     403, json={"errorType": "AspenError.AuthenticationFailed"}
                 )
             if request.url.path in self.response_overrides:
-                return httpx.Response(
+                return httpx2.Response(
                     200, json=self.response_overrides[request.url.path]
                 )
-            return httpx.Response(200, json=responses[request.url.path])
+            return httpx2.Response(200, json=responses[request.url.path])
 
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(transport=httpx.MockTransport(respond))
+            httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
         )
         self.client = await self.enterAsyncContext(
             RoombaCloudClient("demo@example.org", "dummy", http=http)

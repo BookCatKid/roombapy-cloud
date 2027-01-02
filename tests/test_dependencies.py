@@ -4,7 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
-import httpx
+import httpx2
 
 from roombapy_cloud import RoombaCloudClient
 from roombapy_cloud.maps import parse_smart_maps
@@ -137,14 +137,16 @@ class Dependencies(unittest.IsolatedAsyncioTestCase):
         )
         reads: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path not in ("/accounts.login", "/v2/login"):
                 self.assertEqual(request.method, "GET")
                 reads.append(request.url.path)
-            return httpx.Response(200, json=responses[request.url.path])
+            return httpx2.Response(200, json=responses[request.url.path])
 
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(respond)
+            ) as http,
             RoombaCloudClient(
                 "demo@example.org", "dummy", http=http
             ) as client,

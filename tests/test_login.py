@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import AsyncMock
 
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     AppInfo,
@@ -23,7 +23,7 @@ APP = AppInfo("test-install", "test-version", "en", "test-device")
 
 
 def discovery():
-    return httpx.Response(
+    return httpx2.Response(
         200,
         json={
             "current_deployment": "main",
@@ -39,7 +39,7 @@ def discovery():
 
 
 def account():
-    return httpx.Response(
+    return httpx2.Response(
         200,
         json={
             "robots": {
@@ -101,7 +101,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
         )
         exchanges: list[tuple[str, str]] = []
 
-        def server(request: httpx.Request) -> httpx.Response:
+        def server(request: httpx2.Request) -> httpx2.Response:
             exchanges.append((request.method, request.url.host))
             if request.url.host == "disc-prod.iot.irobotapi.com":
                 return discovery()
@@ -136,16 +136,16 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(request.url.params["app_id"], "test-install")
             self.assertIn("AWS4-HMAC-SHA256", request.headers["authorization"])
             if len(exchanges) == 3:
-                return httpx.Response(
+                return httpx2.Response(
                     403, json={"errorType": "AspenError.AuthenticationFailed"}
                 )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json=[{**MISSION, "nMssn": 3, "startTime": 1, "done": "ok"}],
             )
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(server),
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(server),
             headers={"Authorization": "unused"},
             cookies={"session": "unused"},
         ) as http:
@@ -177,7 +177,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
     async def test_legacy_thresholds_use_app_locale_and_sku_without_account_headers(
         self,
     ):
-        def server(request: httpx.Request) -> httpx.Response:
+        def server(request: httpx2.Request) -> httpx2.Response:
             if request.url.host == "disc-prod.iot.irobotapi.com":
                 return discovery()
             if request.url.host == "public.example":
@@ -190,7 +190,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("authorization", request.headers)
             self.assertNotIn("cookie", request.headers)
             self.assertNotIn("x-amz-security-token", request.headers)
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json={
                     "maintenance": [
@@ -212,8 +212,8 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
                 },
             )
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(server),
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(server),
             headers={"Authorization": "unused"},
             cookies={"session": "unused"},
         ) as http:
@@ -238,7 +238,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
     async def test_notifications_use_signed_robot_gateway_and_app_version(
         self,
     ):
-        def server(request: httpx.Request) -> httpx.Response:
+        def server(request: httpx2.Request) -> httpx2.Response:
             if request.url.host == "disc-prod.iot.irobotapi.com":
                 return discovery()
             if request.url.host == "public.example":
@@ -249,10 +249,10 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
                 "https://private.example/stage/v1/robots/robot/timeline?event_type=HKC&details_type_filter=all&app_version=test-version&limit=50",
             )
             self.assertIn("AWS4-HMAC-SHA256", request.headers["authorization"])
-            return httpx.Response(200, json={"events": []})
+            return httpx2.Response(200, json={"events": []})
 
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(server)) as http,
+            httpx2.AsyncClient(transport=httpx2.MockTransport(server)) as http,
             RoombaCloudClient(
                 http=http,
                 country_code="GB",
@@ -266,7 +266,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await cloud.notifications(robot), [])
 
     async def test_service_default_history_uses_signed_robot_gateway(self):
-        def server(request: httpx.Request) -> httpx.Response:
+        def server(request: httpx2.Request) -> httpx2.Response:
             if request.url.host == "disc-prod.iot.irobotapi.com":
                 return discovery()
             if request.url.host == "public.example":
@@ -279,10 +279,10 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(request.url.params["app_id"], APP.app_id)
             self.assertNotIn("maxReports", request.url.params)
             self.assertNotIn("maxAge", request.url.params)
-            return httpx.Response(200, json=[])
+            return httpx2.Response(200, json=[])
 
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(server)) as http,
+            httpx2.AsyncClient(transport=httpx2.MockTransport(server)) as http,
             RoombaCloudClient(
                 http=http,
                 country_code="GB",
@@ -298,10 +298,10 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
             )
 
     async def test_login_rejection_is_private_and_not_replayed(self):
-        def server(request: httpx.Request) -> httpx.Response:
+        def server(request: httpx2.Request) -> httpx2.Response:
             if request.method == "GET":
                 return discovery()
-            return httpx.Response(
+            return httpx2.Response(
                 302,
                 headers={"Location": "https://other.example/"},
                 text="private detail",
@@ -309,8 +309,8 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
 
         identity = GigyaIdentity("test-user", "private detail", 1)
         self.assertNotIn("private detail", repr(identity))
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(server), follow_redirects=True
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(server), follow_redirects=True
         ) as http:
             with self.assertRaises(CloudResponseError) as error:
                 async with RoombaCloudClient(
@@ -324,8 +324,8 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("private detail", str(error.exception))
 
     async def test_insecure_gateway_rejected_before_requesting_identity(self):
-        def server(_request: httpx.Request) -> httpx.Response:
-            return httpx.Response(
+        def server(_request: httpx2.Request) -> httpx2.Response:
+            return httpx2.Response(
                 200,
                 json={
                     "current_deployment": "a",
@@ -336,8 +336,8 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
             )
 
         get_identity = AsyncMock()
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(server)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(server)
         ) as http:
             with self.assertRaisesRegex(ValueError, "gateway"):
                 async with RoombaCloudClient(
@@ -350,7 +350,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
         get_identity.assert_not_awaited()
 
     async def test_renewal_cannot_switch_accounts(self):
-        def server(request: httpx.Request) -> httpx.Response:
+        def server(request: httpx2.Request) -> httpx2.Response:
             if request.url.host == "disc-prod.iot.irobotapi.com":
                 return discovery()
             if request.method == "POST":
@@ -358,7 +358,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
                     json.loads(request.content)["gigya"]["uid"], "first"
                 )
                 return account()
-            return httpx.Response(
+            return httpx2.Response(
                 403, json={"errorType": "AspenError.AuthenticationFailed"}
             )
 
@@ -369,7 +369,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
             ]
         )
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(server)) as http,
+            httpx2.AsyncClient(transport=httpx2.MockTransport(server)) as http,
             RoombaCloudClient(
                 http=http, country_code="GB", app=APP, get_identity=identities
             ) as cloud,

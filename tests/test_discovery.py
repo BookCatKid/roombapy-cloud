@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     CloudResponseError,
@@ -31,14 +31,14 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
         ):
 
             def respond(
-                request: httpx.Request, expected: str = country
-            ) -> httpx.Response:
+                request: httpx2.Request, expected: str = country
+            ) -> httpx2.Response:
                 self.assertEqual(request.url.params["country_code"], expected)
-                return httpx.Response(503)
+                return httpx2.Response(503)
 
             with patch("locale.getlocale", return_value=(language, "UTF-8")):
-                async with httpx.AsyncClient(
-                    transport=httpx.MockTransport(respond)
+                async with httpx2.AsyncClient(
+                    transport=httpx2.MockTransport(respond)
                 ) as http:
                     client = RoombaCloudClient(
                         "test@example.org",
@@ -57,10 +57,10 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
             with self.subTest(country=country):
 
                 def respond(
-                    request: httpx.Request,
+                    request: httpx2.Request,
                     country: str = country,
                     host: str = host,
-                ) -> httpx.Response:
+                ) -> httpx2.Response:
                     self.assertEqual(request.method, "GET")
                     self.assertEqual(
                         str(request.url),
@@ -68,7 +68,7 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
                     )
                     self.assertNotIn("authorization", request.headers)
                     self.assertNotIn("cookie", request.headers)
-                    return httpx.Response(
+                    return httpx2.Response(
                         200,
                         json={
                             "current_deployment": "main",
@@ -82,8 +82,8 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
                         },
                     )
 
-                async with httpx.AsyncClient(
-                    transport=httpx.MockTransport(respond),
+                async with httpx2.AsyncClient(
+                    transport=httpx2.MockTransport(respond),
                     headers={"Authorization": "test-only"},
                     cookies={"session": "test-only"},
                 ) as http:
@@ -116,9 +116,9 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_robots_use_their_own_authenticated_gateways(self):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.host == "disc-prod.iot.irobotapi.com":
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json={
                         "current_deployment": "west",
@@ -138,7 +138,7 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
                 "/stage/v1/vacuum/missionhistory": "west.example",
             }
             self.assertEqual(request.url.host, expected[request.url.path])
-            return httpx.Response(
+            return httpx2.Response(
                 200, json=[{**MISSION, "nMssn": 1, "startTime": 1}]
             )
 
@@ -154,8 +154,8 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
                 }
             }
         ).robots
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(respond)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(respond)
         ) as http:
             services = await discover_app_services("US", http=http)
             client = Gateway(http, app_id="app", services=services)
@@ -186,15 +186,15 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
             }
         ).robots
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(
                 str(request.url.copy_with(query=None)),
                 "https://default.example/v1/main/missionhistory",
             )
-            return httpx.Response(200, json=[MISSION])
+            return httpx2.Response(200, json=[MISSION])
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(respond)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(respond)
         ) as http:
             client = Gateway(http, app_id="app", services=services)
             history = await client.household_history(robots)
@@ -213,7 +213,7 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
     async def test_insecure_deployment_never_falls_back_to_another_host(
         self,
     ) -> None:
-        def unexpected(_request: httpx.Request) -> httpx.Response:
+        def unexpected(_request: httpx2.Request) -> httpx2.Response:
             self.fail("Unexpected HTTP request")
 
         services = parse_app_services(
@@ -225,8 +225,8 @@ class AppDiscovery(unittest.IsolatedAsyncioTestCase):
                 },
             }
         )
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(unexpected)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(unexpected)
         ) as http:
             client = Gateway(http, app_id="app", services=services)
             for key in ("insecure",):
@@ -279,15 +279,15 @@ class AssetDiscovery(unittest.IsolatedAsyncioTestCase):
             with self.subTest(country=country, sku=sku):
 
                 def respond(
-                    request: httpx.Request, host: str = expected
-                ) -> httpx.Response:
+                    request: httpx2.Request, host: str = expected
+                ) -> httpx2.Response:
                     self.assertEqual(request.method, "GET")
                     self.assertEqual(
                         str(request.url),
                         f"https://{host}/v1/robot/discover/device",
                     )
                     self.assertNotIn("authorization", request.headers)
-                    return httpx.Response(
+                    return httpx2.Response(
                         200,
                         json={
                             "httpBaseAuth": "https://gateway.example/stage",
@@ -301,8 +301,8 @@ class AssetDiscovery(unittest.IsolatedAsyncioTestCase):
                         },
                     )
 
-                async with httpx.AsyncClient(
-                    transport=httpx.MockTransport(respond),
+                async with httpx2.AsyncClient(
+                    transport=httpx2.MockTransport(respond),
                     headers={"Authorization": "dummy"},
                 ) as http:
                     result = await discover_asset_services(
@@ -323,9 +323,9 @@ class AssetDiscovery(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("first", repr(result))
 
     async def test_discovery_failure_does_not_include_robot_id(self):
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(
-                lambda request: httpx.Response(404, text="private-robot")
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(
+                lambda request: httpx2.Response(404, text="private-robot")
             )
         ) as http:
             with self.assertRaises(CloudResponseError) as caught:

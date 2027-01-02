@@ -3,7 +3,7 @@
 import unittest
 from datetime import UTC, datetime
 
-import httpx
+import httpx2
 
 from roombapy_cloud import MissionInitiator, MissionOutcome
 from roombapy_cloud._cloud import Gateway
@@ -269,10 +269,10 @@ class EvacuationRequests(unittest.IsolatedAsyncioTestCase):
     async def test_mission_history_uses_supplied_dock_window(self):
         paths: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             paths.append(request.url.path)
             if request.url.path == "/v1/evachistory":
-                return httpx.Response(
+                return httpx2.Response(
                     200,
                     json={
                         "EvacReports": [
@@ -285,7 +285,7 @@ class EvacuationRequests(unittest.IsolatedAsyncioTestCase):
                         ]
                     },
                 )
-            return httpx.Response(
+            return httpx2.Response(
                 200,
                 json=[{**MISSION, "nMssn": 4, "startTime": 1, "done": "cncl"}],
             )
@@ -293,9 +293,9 @@ class EvacuationRequests(unittest.IsolatedAsyncioTestCase):
         (robot,) = read_inventory(
             {"robots": {"vacuum": {"sku": "i710020", "password": "dummy"}}}
         ).robots
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             client = Gateway(http, app_id="app")
             dock = await client.dock_history(robot)
@@ -311,20 +311,20 @@ class EvacuationRequests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(job.evacuation_reports, dock.reports)
 
     async def test_report_count_replaces_age(self):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(
                 request.url.raw_path,
                 b"/stage/v1/evachistory?robotId=vacuum&maxReports=5",
             )
-            return httpx.Response(200, json={"EvacReports": []})
+            return httpx2.Response(200, json={"EvacReports": []})
 
         (robot,) = read_inventory(
             {"robots": {"vacuum": {"sku": "i710020", "password": "dummy"}}}
         ).robots
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example/stage",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             result = await Gateway(http, app_id="app").dock_history(
                 robot, max_reports=5

@@ -8,7 +8,7 @@ from dataclasses import replace
 from datetime import time
 from typing import Never, NotRequired, TypedDict, cast, override
 
-import httpx
+import httpx2
 from awscrt.mqtt_request_response import (
     RequestOptions,
     Response,
@@ -313,20 +313,20 @@ class ScheduleUnlink(unittest.IsolatedAsyncioTestCase):
         }
         writes: list[tuple[str, object]] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.method == "GET":
                 self.assertEqual(request.url.path, "/v1/unit/team")
-                return httpx.Response(200, json=gateway)
+                return httpx2.Response(200, json=gateway)
             self.assertEqual(request.method, "POST")
             writes.append(
                 (request.url.path, cast("object", json.loads(request.content)))
             )
-            return httpx.Response(200, json={"teaming": {}})
+            return httpx2.Response(200, json={"teaming": {}})
 
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(
+            httpx2.AsyncClient(
                 base_url="https://gateway.example",
-                transport=httpx.MockTransport(respond),
+                transport=httpx2.MockTransport(respond),
             )
         )
         cloud = Gateway(http, app_id="demo")

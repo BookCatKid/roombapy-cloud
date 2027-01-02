@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import NotRequired, TypedDict, cast
 
-import httpx
+import httpx2
 
 from ._http import public_get, robot_path_segment
 from .account import AccountRobot
@@ -189,19 +189,22 @@ def normalize_country(country_code: str) -> str:
 
 
 async def _discover(
-    country: str, china_domain: bool, path: str, http: httpx.AsyncClient | None
-) -> httpx.Response:
+    country: str,
+    china_domain: bool,
+    path: str,
+    http: httpx2.AsyncClient | None,
+) -> httpx2.Response:
     environment = "prod-cn" if country == "CN" else "prod"
     domain = "irobot.cn" if china_domain else "irobotapi.com"
     url = f"https://disc-{environment}.iot.{domain}/v1/{path}"
     if http is None:
-        async with httpx.AsyncClient() as client:
+        async with httpx2.AsyncClient() as client:
             return await public_get(client, url)
     return await public_get(http, url)
 
 
 async def discover_app_services(
-    country_code: str, *, http: httpx.AsyncClient | None = None
+    country_code: str, *, http: httpx2.AsyncClient | None = None
 ) -> AppServices:
     """Discover production endpoints for a two-letter country code.
 
@@ -222,7 +225,7 @@ async def discover_asset_services(
     *,
     robot_id: str,
     sku: str,
-    http: httpx.AsyncClient | None = None,
+    http: httpx2.AsyncClient | None = None,
 ) -> AssetServices:
     """Look up an unassociated Classic robot by its ID and SKU.
 

@@ -9,7 +9,7 @@ from datetime import time
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, override
 
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     Cleaning,
@@ -89,14 +89,14 @@ class CleaningPreviews(unittest.IsolatedAsyncioTestCase):
         }
         self.reads = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path not in ("/accounts.login", "/v2/login"):
                 self.assertEqual(request.method, "GET")
                 self.reads.append(request.url.path)
-            return httpx.Response(200, json=records[request.url.path])
+            return httpx2.Response(200, json=records[request.url.path])
 
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(transport=httpx.MockTransport(respond))
+            httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
         )
         self.client = await self.enterAsyncContext(
             RoombaCloudClient("demo@example.org", "offline", http=http)

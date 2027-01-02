@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, NotRequired, TypedDict, cast
 from xml.etree.ElementTree import fromstring
 from zipfile import ZipFile
 
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     Action,
@@ -2911,14 +2911,14 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             records, robot_id=first["smart_clean"]["robot_id"]
         )
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(request.url.raw_path, b"/v1/user/favorites")
-            return httpx.Response(200, json=rows)
+            return httpx2.Response(200, json=rows)
 
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             recommendations = await Gateway(
                 http, app_id="demo"
@@ -3120,20 +3120,20 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
         )
         payload["robot_id"] = "unit"
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             assert "httpMethod" in route and "urlPath" in route
             self.assertEqual(request.method, route["httpMethod"])
             self.assertEqual(
                 request.url.raw_path, (route["urlPath"] % "unit").encode()
             )
-            return httpx.Response(200, json=payload)
+            return httpx2.Response(200, json=payload)
 
         (robot,) = read_inventory(
             {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
         ).robots
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             estimates = await Gateway(http, app_id="demo").time_estimates(
                 robot
@@ -3298,19 +3298,19 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             if c["commandId"] == "GetMissionHistory"
         )
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             assert "httpMethod" in command and "urlPath" in command
             self.assertEqual(request.method, command["httpMethod"])
             expected = command["urlPath"] % "unit" + "&app_id=demo%2Finstall"
             self.assertEqual(request.url.raw_path, expected.encode())
-            return httpx.Response(200, json=[])
+            return httpx2.Response(200, json=[])
 
         (robot,) = read_inventory(
             {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
         ).robots
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             await Gateway(http, app_id="demo/install").mission_history(
                 robot, limit="app_default"
@@ -3546,20 +3546,20 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
         body = cast("RegistrationRecord", responses[key]["responseBody"])
         owner = body["RobotID"]
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             assert "httpMethod" in route and "urlPath" in route
             self.assertEqual(request.method, route["httpMethod"])
             self.assertTrue(
                 request.url.raw_path == (route["urlPath"] % owner).encode()
             )
-            return httpx.Response(200, json=body)
+            return httpx2.Response(200, json=body)
 
         (robot,) = read_inventory(
             {"robots": {owner: {"sku": body["sku"], "password": "dummy"}}}
         ).robots
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             record = await Gateway(http, app_id="demo").robot_registration(
                 robot
@@ -3600,21 +3600,21 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
         )
         owner = body["events"][0]["robot_id"]
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             assert "httpMethod" in route and "urlPath" in route
             self.assertEqual(request.method, route["httpMethod"])
             self.assertEqual(
                 request.url.raw_path,
                 (route["urlPath"] % (owner, "7.18.0")).encode(),
             )
-            return httpx.Response(200, json=body)
+            return httpx2.Response(200, json=body)
 
         (robot,) = read_inventory(
             {"robots": {owner: {"sku": "i710020", "password": "dummy"}}}
         ).robots
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             items = await Gateway(
                 http, app_id="demo", app_version="7.18.0"
@@ -3680,20 +3680,20 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             c for c in config["commandList"] if c["commandId"] == key
         )
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             assert "httpMethod" in command and "urlPath" in command
             self.assertEqual(request.method, command["httpMethod"])
             self.assertEqual(
                 request.url.raw_path, (command["urlPath"] % "vac").encode()
             )
-            return httpx.Response(200, json=responses[key]["responseBody"])
+            return httpx2.Response(200, json=responses[key]["responseBody"])
 
         (robot,) = read_inventory(
             {"robots": {"vac": {"sku": "i710020", "password": "dummy"}}}
         ).robots
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             shadow = await Gateway(http, app_id="demo").teaming_shadow(robot)
         self.assertEqual(shadow.robot_id, "vac")
@@ -3727,7 +3727,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             )
         )
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             command = commands[next(pending)]
             assert "httpMethod" in command and "urlPath" in command
             self.assertEqual(request.method, command["httpMethod"])
@@ -3736,8 +3736,8 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             )
             if command["commandId"] == "GetTeamingReport":
                 # The simulator supplies the report route but no report body.
-                return httpx.Response(200, json={"report": []})
-            return httpx.Response(
+                return httpx2.Response(200, json={"report": []})
+            return httpx2.Response(
                 200, json=responses["GetTeamingConfig"]["responseBody"]
             )
 
@@ -3749,9 +3749,9 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                 }
             }
         ).robots
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             client = Gateway(http, app_id="demo")
             self.assertEqual(await client.teaming_configurations(robot), [])
@@ -3811,14 +3811,14 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             )
         )
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             name = next(pending)
             route = commands[name]
             assert "httpMethod" in route and "urlPath" in route
             self.assertEqual(request.method, route["httpMethod"])
             self.assertEqual(request.url.path, route["urlPath"] % "vac")
             if name == "SendNonCurrentRobotMissionCommand":
-                return httpx.Response(204)
+                return httpx2.Response(204)
             body = cast(
                 "TeamConfigurationResponse", responses[name]["responseBody"]
             )
@@ -3844,7 +3844,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     payload["teaming_data"], example["onetime_data"]
                 )
-            return httpx.Response(200, json=body)
+            return httpx2.Response(200, json=body)
 
         mop, vac = read_inventory(
             {
@@ -3862,9 +3862,9 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
                 }
             }
         ).robots
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             client = Gateway(http, app_id="demo")
             await client.start_teaming(
@@ -3882,7 +3882,7 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             )
         commands = {c["commandId"]: c for c in config["commandList"]}
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             command = commands[
                 "ResetRobotParts" if request.content else "GetRobotParts"
             ]
@@ -3890,8 +3890,8 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(request.method, command["httpMethod"])
             self.assertEqual(request.url.path, command["urlPath"] % "unit")
             if request.content:
-                return httpx.Response(200, json={})
-            return httpx.Response(
+                return httpx2.Response(200, json={})
+            return httpx2.Response(
                 200,
                 json={
                     "parts": [
@@ -3908,9 +3908,9 @@ class AndroidRequests(unittest.IsolatedAsyncioTestCase):
         (robot,) = read_inventory(
             {"robots": {"unit": {"sku": "i710020", "password": "dummy"}}}
         ).robots
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             client = Gateway(http, app_id="demo")
             (part,) = await client.part_life(robot)

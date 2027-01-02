@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, override
 
-import httpx
+import httpx2
 
 from roombapy_cloud import CloudResponseError, RoombaCloudClient
 from roombapy_cloud.maintenance import (
@@ -83,7 +83,7 @@ class MaintenanceAlerts(unittest.IsolatedAsyncioTestCase):
 
         self.responses[self.catalog] = self.catalog_response
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             key = request.url.path
             if key in (self.catalog, self.counters):
                 self.paths.append(key)
@@ -91,13 +91,13 @@ class MaintenanceAlerts(unittest.IsolatedAsyncioTestCase):
                 if key == self.catalog:
                     self.assertNotIn("authorization", request.headers)
                     if self.catalog_status != 200:
-                        return httpx.Response(self.catalog_status)
+                        return httpx2.Response(self.catalog_status)
                 else:
                     self.assertIn("authorization", request.headers)
-            return httpx.Response(200, json=self.responses[key])
+            return httpx2.Response(200, json=self.responses[key])
 
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(transport=httpx.MockTransport(respond))
+            httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
         )
         self.client = await self.enterAsyncContext(
             RoombaCloudClient(

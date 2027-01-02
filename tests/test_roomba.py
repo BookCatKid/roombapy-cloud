@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, cast, override
 from unittest.mock import patch
 from urllib.parse import parse_qs
 
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     Cleaning,
@@ -54,7 +54,7 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
         )
         self.paths = []
 
-    def respond(self, request: httpx.Request) -> httpx.Response:
+    def respond(self, request: httpx2.Request) -> httpx2.Response:
         self.paths.append(request.url.path)
         if request.url.path == "/accounts.login":
             self.assertEqual(request.method, "POST")
@@ -80,13 +80,13 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             ("/missionhistory", "/pmaps", "/evachistory", "/team/report")
         ):
             self.assertIn("authorization", request.headers)
-        return httpx.Response(200, json=self.responses[request.url.path])
+        return httpx2.Response(200, json=self.responses[request.url.path])
 
     async def test_identity_timestamp_as_decimal_text(self):
         identity = cast("dict[str, object]", self.responses["/accounts.login"])
         identity["signatureTimestamp"] = "1700000000"
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path == "/v2/login":
                 self.assertEqual(
                     json.loads(request.content)["gigya"]["timestamp"],
@@ -94,8 +94,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
                 )
             return self.respond(request)
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(respond)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(respond)
         ) as http:
             async with RoombaCloudClient(
                 "me@example.org", "p+&=", http=http
@@ -109,9 +109,9 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
                     ).connect()
 
     async def test_two_argument_client_reads_both_histories_and_closes(self):
-        http = httpx.AsyncClient(transport=httpx.MockTransport(self.respond))
+        http = httpx2.AsyncClient(transport=httpx2.MockTransport(self.respond))
         with patch(
-            "roombapy_cloud.roomba.httpx.AsyncClient", return_value=http
+            "roombapy_cloud.roomba.httpx2.AsyncClient", return_value=http
         ):
             async with RoombaCloudClient("me@example.org", "p+&=") as client:
                 self.assertTrue(client.connected)
@@ -143,8 +143,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
         self,
     ) -> None:
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -190,8 +190,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             },
         ]
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -251,14 +251,16 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             },
         }
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/pmaps"):
                 self.paths.append(request.url.path)
-                return httpx.Response(200, json=[floor])
+                return httpx2.Response(200, json=[floor])
             return self.respond(request)
 
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(respond)
+            ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
             vacuum, partner = await client.robots()
@@ -341,8 +343,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             }
         ]
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -403,8 +405,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             }
         ]
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -456,8 +458,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             },
         ]
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -521,8 +523,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             }
         )
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -567,14 +569,16 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             },
         ]
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/missionhistory"):
                 self.paths.append(request.url.path)
-                return httpx.Response(200, json=rows)
+                return httpx2.Response(200, json=rows)
             return self.respond(request)
 
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(respond)
+            ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
             robot, _ = await client.robots()
@@ -613,13 +617,15 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(all(m.visits is None for m in named))
 
     async def test_history_is_independent_of_optional_map_failures(self):
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/pmaps"):
-                return httpx.Response(503)
+                return httpx2.Response(503)
             return self.respond(request)
 
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(respond)
+            ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
             robot, _ = await client.robots()
@@ -670,14 +676,16 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             ]
         )
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/missionhistory"):
                 self.assertEqual(request.url.params["maxReports"], "5")
                 self.assertNotIn("filterType", request.url.params)
             return self.respond(request)
 
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(respond)
+            ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
             vacuum, mop = await client.robots()
@@ -726,8 +734,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
         reports = cast("TeamMissionResponse", self.responses[path])["report"]
         reports[0].update(secondary_robot_id="upstairs", secondary_nMssn=-1)
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -758,8 +766,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
         )["report"]
         teams.insert(0, {**teams[0], "primary_robot_id": "other"})
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -808,8 +816,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
         )["report"]
         teams.insert(0, {**teams[0], "primary_robot_id": "other"})
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -871,8 +879,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
 
     async def test_reuse_dock_window_for_history_and_detail(self) -> None:
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -894,8 +902,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
 
     async def test_mission_detail_reuses_attached_reports(self) -> None:
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -985,15 +993,17 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             },
         ]
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/missionhistory"):
-                return httpx.Response(
+                return httpx2.Response(
                     200, json=[{**MISSION, "timeline": {"finEvents": events}}]
                 )
             return self.respond(request)
 
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(respond)
+            ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
             vacuum, _ = await client.robots()
@@ -1030,7 +1040,7 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             "regions": [{"type": "rid", "region_id": "3"}],
         }
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             if request.url.path.endswith("/missionhistory"):
                 events = [
                     {
@@ -1040,13 +1050,15 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
                     }
                     for owner in ("downstairs", "upstairs")
                 ]
-                return httpx.Response(
+                return httpx2.Response(
                     200, json=[{**MISSION, "timeline": {"finEvents": events}}]
                 )
             return self.respond(request)
 
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(respond)
+            ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
             vacuum, _ = await client.robots()
@@ -1067,8 +1079,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
         self.responses["/v1/evachistory"] = {"LifetimeData": []}
         self.responses["/v1/downstairs/team/report"] = {"report": []}
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -1104,8 +1116,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             ]
         }
         async with (
-            httpx.AsyncClient(
-                transport=httpx.MockTransport(self.respond)
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(self.respond)
             ) as http,
             RoombaCloudClient("me@example.org", "p+&=", http=http) as client,
         ):
@@ -1121,8 +1133,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
     async def test_concurrent_connect_and_reconnect_leave_injected_http_open(
         self,
     ):
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(self.respond)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(self.respond)
         ) as http:
             client = RoombaCloudClient("me@example.org", "p+&=", http=http)
             await asyncio.gather(client.connect(), client.connect())
@@ -1143,9 +1155,9 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
             "errorCode": 403042,
             "errorDetails": "private",
         }
-        http = httpx.AsyncClient(transport=httpx.MockTransport(self.respond))
+        http = httpx2.AsyncClient(transport=httpx2.MockTransport(self.respond))
         with patch(
-            "roombapy_cloud.roomba.httpx.AsyncClient", return_value=http
+            "roombapy_cloud.roomba.httpx2.AsyncClient", return_value=http
         ):
             client = RoombaCloudClient("me@example.org", "p+&=")
             with self.assertRaises(RoombaCloudAuthError) as caught:
@@ -1162,8 +1174,8 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
         )
         config = cast("dict[str, object]", endpoints["gigya"])
         config["datacenter_domain"] = "us1.gigya.com.example.org"
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(self.respond)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(self.respond)
         ) as http:
             with self.assertRaises(RoombaCloudServiceError):
                 await RoombaCloudClient(
@@ -1172,14 +1184,16 @@ class CloudAccount(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.paths, ["/v1/discover/endpoints"])
 
     async def test_connection_failure_preserves_cause(self):
-        def fail(_request: httpx.Request) -> httpx.Response:
-            raise httpx.ConnectTimeout("timeout")
+        def fail(_request: httpx2.Request) -> httpx2.Response:
+            raise httpx2.ConnectTimeout("timeout")
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(fail)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(fail)
         ) as http:
             with self.assertRaises(RoombaCloudConnectionError) as caught:
                 await RoombaCloudClient(
                     "me@example.org", "p+&=", http=http
                 ).connect()
-        self.assertIsInstance(caught.exception.__cause__, httpx.ConnectTimeout)
+        self.assertIsInstance(
+            caught.exception.__cause__, httpx2.ConnectTimeout
+        )

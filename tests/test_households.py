@@ -8,7 +8,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, time
 from typing import TYPE_CHECKING, cast, override
 
-import httpx
+import httpx2
 
 from roombapy_cloud import (
     CloudResponseError,
@@ -230,17 +230,17 @@ class QuietPeriods(unittest.IsolatedAsyncioTestCase):
             ]
         )
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.method, "GET")
             self.assertEqual(
                 request.url.raw_path,
                 b"/v1/households/home%2Fone/settings/schedule",
             )
-            return httpx.Response(200, json=self.report)
+            return httpx2.Response(200, json=self.report)
 
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(respond),
+            transport=httpx2.MockTransport(respond),
         ) as http:
             client = Gateway(http, app_id="demo")
             mop, vacuum = await client.do_not_disturb_schedules(home)
@@ -333,12 +333,12 @@ class QuietPeriods(unittest.IsolatedAsyncioTestCase):
             self.report, household_id="home"
         )
 
-        def unexpected(_request: httpx.Request) -> httpx.Response:
+        def unexpected(_request: httpx2.Request) -> httpx2.Response:
             self.fail("Unexpected household write")
 
-        async with httpx.AsyncClient(
+        async with httpx2.AsyncClient(
             base_url="https://gateway.example",
-            transport=httpx.MockTransport(unexpected),
+            transport=httpx2.MockTransport(unexpected),
         ) as http:
             client = Gateway(http, app_id="demo")
             for household, schedule in (
@@ -434,8 +434,8 @@ class SmartCleanWrites(unittest.IsolatedAsyncioTestCase):
         super().__init__(methodName)
         self.home: Household
         self.entry: ScheduledSmartClean
-        self.requests: list[httpx.Request]
-        self.response: httpx.Response
+        self.requests: list[httpx2.Request]
+        self.response: httpx2.Response
         self.client: Gateway
 
     @override
@@ -472,7 +472,7 @@ class SmartCleanWrites(unittest.IsolatedAsyncioTestCase):
             repeats_weekly=False,
         )
         self.requests = []
-        self.response = httpx.Response(
+        self.response = httpx2.Response(
             200,
             json={
                 "household_schedule_id": "group",
@@ -482,14 +482,14 @@ class SmartCleanWrites(unittest.IsolatedAsyncioTestCase):
             },
         )
 
-        def handle(request: httpx.Request) -> httpx.Response:
+        def handle(request: httpx2.Request) -> httpx2.Response:
             self.requests.append(request)
             return self.response
 
         http = await self.enterAsyncContext(
-            httpx.AsyncClient(
+            httpx2.AsyncClient(
                 base_url="https://account.example",
-                transport=httpx.MockTransport(handle),
+                transport=httpx2.MockTransport(handle),
             )
         )
         self.client = Gateway(http, app_id="test")
@@ -515,7 +515,7 @@ class SmartCleanWrites(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_missing_confirmation_and_http_error_are_not_retried(self):
-        self.response = httpx.Response(
+        self.response = httpx2.Response(
             200, json={"household_schedule_id": "group", "schedules": []}
         )
         with self.assertRaisesRegex(ValueError, "confirm"):
@@ -523,7 +523,7 @@ class SmartCleanWrites(unittest.IsolatedAsyncioTestCase):
                 self.home, self.entry
             )
         self.assertEqual(len(self.requests), 1)
-        self.response = httpx.Response(503)
+        self.response = httpx2.Response(503)
         with self.assertRaises(CloudResponseError):
             await self.client.create_smart_clean_schedule(
                 self.home, self.entry
@@ -622,7 +622,7 @@ class SmartCleanWrites(unittest.IsolatedAsyncioTestCase):
 
     async def test_failed_edits_never_retry_or_create_a_new_schedule(self):
         (single,) = self.group([("unit", {"favorite_id": "routine"})])
-        self.response = httpx.Response(503)
+        self.response = httpx2.Response(503)
         with self.assertRaises(CloudResponseError):
             await self.client.replace_smart_clean_schedule(
                 self.home, single, self.entry

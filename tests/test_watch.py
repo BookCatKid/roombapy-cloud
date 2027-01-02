@@ -11,7 +11,7 @@ from contextlib import aclosing
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, override
 
-import httpx
+import httpx2
 from awscrt.mqtt_request_response import (
     IncomingPublishEvent,
     Response,
@@ -160,7 +160,7 @@ class WatchNotifications(unittest.IsolatedAsyncioTestCase):
         self.refreshes: asyncio.Queue[
             asyncio.Future[list[dict[str, object]] | None]
         ]
-        self.http: httpx.AsyncClient
+        self.http: httpx2.AsyncClient
         self.session: AccountSession
         self.cloud: Gateway
         self.robot: AccountRobot
@@ -210,7 +210,7 @@ class WatchNotifications(unittest.IsolatedAsyncioTestCase):
         )
         self.refreshes = asyncio.Queue()
 
-        async def respond(request: httpx.Request) -> httpx.Response:
+        async def respond(request: httpx2.Request) -> httpx2.Response:
             self.assertEqual(request.url.path, "/v1/robots/vacuum/timeline")
             reply: asyncio.Future[list[dict[str, object]] | None] = (
                 asyncio.get_running_loop().create_future()
@@ -221,13 +221,13 @@ class WatchNotifications(unittest.IsolatedAsyncioTestCase):
             )
             rows = await reply
             if rows is None:
-                return httpx.Response(
+                return httpx2.Response(
                     403, json={"errorType": "AspenError.AuthenticationFailed"}
                 )
-            return httpx.Response(200, json={"events": rows})
+            return httpx2.Response(200, json={"events": rows})
 
         self.http = await self.enterAsyncContext(
-            httpx.AsyncClient(transport=httpx.MockTransport(respond))
+            httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
         )
         self.session = await self.enterAsyncContext(AccountSession(login))
         cloud = Gateway(

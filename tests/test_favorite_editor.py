@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-import httpx
+import httpx2
 
 from roombapy_cloud import CleaningPasses, FavoriteDraft, RoombaCloudClient
 from roombapy_cloud.account import read_inventory
@@ -59,7 +59,7 @@ class FavoriteEditor(unittest.IsolatedAsyncioTestCase):
         }
         paths: list[str] = []
 
-        def respond(request: httpx.Request) -> httpx.Response:
+        def respond(request: httpx2.Request) -> httpx2.Response:
             paths.append(request.url.path)
             if request.url.path == "/v1/user/favorites/morning":
                 self.assertEqual(request.method, "PUT")
@@ -71,11 +71,13 @@ class FavoriteEditor(unittest.IsolatedAsyncioTestCase):
                         "modification_secs": "123",
                     },
                 )
-                return httpx.Response(200, json={"favorite_id": "morning"})
-            return httpx.Response(200, json=responses[request.url.path])
+                return httpx2.Response(200, json={"favorite_id": "morning"})
+            return httpx2.Response(200, json=responses[request.url.path])
 
         async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+            httpx2.AsyncClient(
+                transport=httpx2.MockTransport(respond)
+            ) as http,
             RoombaCloudClient(
                 "demo@example.org", "dummy", http=http
             ) as client,
